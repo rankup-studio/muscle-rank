@@ -6,7 +6,7 @@
   ・アプリの5画面（ホーム／記録／履歴／道標／称号）の「入れ物」です。
   ・見た目は style.css、動きと計算は app.js、数字や種目などの
     設定は data.js にあります。
-  ・ホームの全身マップは画像（assets/body-front.webp と
+  ・ホームの全身マップは画像（body-front.webp と
     body-back.webp）で、その上に透明なタップ領域と選択ハイライト
     （ランク色の光る輪）を重ねています。部位の位置は data.js の
     MAP_POSITIONS が対応表です。
@@ -34,7 +34,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="筋肉ランク">
-  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
 </head>
 <body>
   <div class="app">
@@ -72,7 +72,7 @@
 
       <!-- 全身マップ：画像＋選択ハイライト＋透明なタップ領域 -->
       <div class="stage" id="stage">
-        <img id="body-img" src="assets/body-front.webp" alt="全身筋肉マップ">
+        <img id="body-img" src="body-front.webp" alt="全身筋肉マップ">
         <div class="highlight" id="highlight"></div>
         <span id="zones-front"></span>
         <span id="zones-back" style="display:none"></span>

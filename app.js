@@ -292,7 +292,7 @@ function setSide(side) {
   setTimeout(function () {
     currentSide = side;
     document.getElementById("body-img").src =
-      side === "front" ? "assets/body-front.webp" : "assets/body-back.webp";
+      side === "front" ? "body-front.webp" : "body-back.webp";
     document.getElementById("tab-front").classList.toggle("active", side === "front");
     document.getElementById("tab-back").classList.toggle("active", side === "back");
     buildZones();
