@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<!--
+  ============================================================
+  index.html ― 画面の骨組み（このファイルの役割）
+  ------------------------------------------------------------
+  ・アプリの5画面（ホーム／記録／履歴／道標／称号）の「入れ物」です。
+  ・見た目は style.css、動きと計算は app.js、数字や種目などの
+    設定は data.js にあります。
+  ・ホームの全身マップは画像（assets/body-front.webp と
+    body-back.webp）で、その上に透明なタップ領域と選択ハイライト
+    （ランク色の光る輪）を重ねています。部位の位置は data.js の
+    MAP_POSITIONS が対応表です。
+    ※画像そのものは色が固定のため、マップ上で部位ごとの色は
+      変わりません。部位の現状はハイライトの色・部位チップ・
+      詳細パネルで示す設計です（README.md 参照）。
+  ・PWA（ホーム画面に追加してアプリ風に使う）対応として、
+    manifest.json と iOS向けメタタグを入れています。
+  ============================================================
+-->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <!-- スマホで開いたときに画面幅に合わせるための設定 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>筋肉ランク</title>
+  <meta name="description" content="筋トレの記録が部位ごとのランクになる、育成ゲーム風トレーニング記録アプリ（フェーズ1：ソロ）">
+  <link rel="stylesheet" href="style.css">
+
+  <!-- PWA：ホーム画面に追加できるようにする設定 -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0b0e1a">
+  <!-- iOS（Safari）向け：ホーム画面から開いたときにアプリ風に表示する -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="筋肉ランク">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+</head>
+<body>
+  <div class="app">
+
+    <header class="app-header">
+      <span class="ttl">MUSCLE RANK</span>
+      <span class="season">◆ SEASON 1</span>
+    </header>
+    <p class="subtitle">筋肉ランク ― 育成ゲーム風トレーニング記録（フェーズ1：ソロ）</p>
+
+    <!-- ランクアップ時に表示するバナー（普段は隠れています。app.js が表示します） -->
+    <div id="rankup-banner" class="rankup-banner hidden" role="status"></div>
+
+    <!-- ===== 画面切り替えタブ ===== -->
+    <nav class="tabs">
+      <button class="tab active" data-view="home">ホーム</button>
+      <button class="tab" data-view="record">記録</button>
+      <button class="tab" data-view="roadmap">道標</button>
+      <button class="tab" data-view="titles">称号</button>
+      <button class="tab" data-view="history">履歴</button>
+    </nav>
+
+    <!-- ==================================================
+         画面1：ホーム（全身マップ＋部位詳細）
+         ================================================== -->
+    <main id="view-home" class="view active">
+      <!-- 褒めの一言（記録の状態に合わせて app.js が文面を変えます） -->
+      <p id="praise" class="praise"></p>
+
+      <!-- 前面／背面タブ（回転ボタンと同じ働き） -->
+      <div class="side-tabs">
+        <button id="tab-front" class="active" type="button">前面</button>
+        <button id="tab-back" type="button">背面</button>
+      </div>
+
+      <!-- 全身マップ：画像＋選択ハイライト＋透明なタップ領域 -->
+      <div class="stage" id="stage">
+        <img id="body-img" src="assets/body-front.webp" alt="全身筋肉マップ">
+        <div class="highlight" id="highlight"></div>
+        <span id="zones-front"></span>
+        <span id="zones-back" style="display:none"></span>
+      </div>
+      <div class="rotate-row"><button class="rotate-btn" id="btn-rotate" type="button">↻ 回転する</button></div>
+
+      <!-- 全7部位のチップ（部位名＋今のランク） -->
+      <div class="chips" id="chips"></div>
+
+      <!-- 部位の詳細（タップした部位の情報を app.js が入れます） -->
+      <section class="detail card-like">
+        <h2 id="d-name">部位を選んでください</h2>
+        <p class="rank plain" id="d-rank">—</p>
+        <div class="bar"><div id="d-bar" style="width:0%"></div></div>
+        <p class="next" id="d-next">全身図か下のチップをタップすると、その部位がランク色に光って詳細が出ます。</p>
+        <button class="record-btn" id="d-record" type="button" disabled>この部位を育てる（記録する）</button>
+      </section>
+
+      <!-- 全部位のランク一覧（マップの補助） -->
+      <section class="card-like">
+        <h2 class="card-title">部位別ランク</h2>
+        <ul id="rank-list" class="rank-list"></ul>
+      </section>
+    </main>
+
+    <!-- ==================================================
+         画面2：記録入力（v1の記録機能をそのまま統合）
+         ================================================== -->
+    <main id="view-record" class="view">
+      <section class="card-like">
+        <h2 class="card-title">トレーニングを記録</h2>
+
+        <label>部位で絞り込み
+          <select id="input-part-filter"></select>
+        </label>
+
+        <label>種目
+          <select id="input-exercise"></select>
+        </label>
+        <p id="exercise-type-note" class="muted"></p>
+
+        <button id="btn-copy-prev" type="button">前回の内容をコピー</button>
+        <p id="copy-note" class="muted"></p>
+
+        <label>重量（kg）<span class="muted">※自重系は空欄OK（体重で計算）／時間系は使いません</span>
+          <input id="input-weight" type="number" inputmode="decimal" min="0" step="0.5" placeholder="例：60">
+        </label>
+
+        <label id="label-reps">回数
+          <input id="input-reps" type="number" inputmode="numeric" min="0" step="1" placeholder="例：8">
+        </label>
+
+        <label>セット数
+          <input id="input-sets" type="number" inputmode="numeric" min="1" step="1" placeholder="例：3">
+        </label>
+
+        <!-- 記録中ライブRP：入力した内容で得られるRPをその場で表示（app.js が計算） -->
+        <p id="live-rp" class="live-rp">入力すると、獲得できるRPがここに出ます。</p>
+
+        <button id="btn-save" class="record-btn" type="button">保存する</button>
+        <p id="save-note" class="muted"></p>
+      </section>
+
+      <!-- カスタム種目の追加 -->
+      <section class="card-like">
+        <h2 class="card-title">種目を追加する（カスタム種目）</h2>
+        <label>種目名
+          <input id="custom-name" type="text" placeholder="例：ケーブルフライ">
+        </label>
+        <label>所属する部位
+          <select id="custom-part"></select>
+        </label>
+        <label>種別
+          <select id="custom-type">
+            <option value="weight">重量系</option>
+            <option value="bodyweight">自重系</option>
+            <option value="time">時間系</option>
+          </select>
+        </label>
+        <button id="btn-add-exercise" class="record-btn" type="button">種目を追加</button>
+        <p id="custom-note" class="muted"></p>
+      </section>
+    </main>
+
+    <!-- ==================================================
+         画面3：道標（ベンチプレスの目標ロードマップ）
+         ベンチの記録から推定1RMを計算し、目標ごとの挑戦ラインを出す。
+         記録が無い人には案内文だけを出す（人ごとに変わる設計）。
+         ================================================== -->
+    <main id="view-roadmap" class="view">
+      <section class="card-like roadmap">
+        <h2 class="card-title">🏁 目標への道標：ベンチプレス 100kg</h2>
+        <div id="roadmap-body"></div>
+        <p class="muted">※「挑戦ライン」は推定1RMの換算（Epley式）の目安です。高回数になるほど誤差が大きくなるので、近い重量での換算を優先して表示します。</p>
+      </section>
+    </main>
+
+    <!-- ==================================================
+         画面4：称号（有限の実績リスト。未解放はグレー表示）
+         ================================================== -->
+    <main id="view-titles" class="view">
+      <section class="card-like">
+        <h2 class="card-title">🏆 称号</h2>
+        <p class="muted">到達した称号は色付きで表示されます。まだのものはグレーです。</p>
+        <ul id="title-list" class="title-list"></ul>
+      </section>
+    </main>
+
+    <!-- ==================================================
+         画面5：履歴
+         ================================================== -->
+    <main id="view-history" class="view">
+      <section class="card-like">
+        <h2 class="card-title">記録の履歴</h2>
+        <ul id="history-list" class="history-list"></ul>
+        <p id="history-empty" class="muted">まだ記録がありません。</p>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <p>記録はこの端末の中（localStorage）にだけ保存されます。</p>
+    </footer>
+  </div>
+
+  <!-- 読み込み順が大事です：設定（data.js）→ 動き（app.js） -->
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

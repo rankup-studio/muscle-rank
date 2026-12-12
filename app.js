@@ -1,0 +1,702 @@
+/* ============================================================
+   app.js ― アプリの動きと計算を書いたファイル
+   ------------------------------------------------------------
+   このファイルの役割:
+     ・記録の保存・読み込み（localStorage、キーは v1 と互換）
+     ・RP（ランクポイント）の計算とランク判定（v1 から流用）
+     ・ホームの全身マップ（画像＋タップ領域＋選択ハイライト）
+     ・記録フォーム（入力中のライブRP表示つき）
+     ・道標（ベンチの推定1RMと挑戦ライン）と称号の判定
+   数字の設定（閾値・色・種目・称号の定義など）は data.js に
+   まとめてあります。バランス調整はそちらで。
+   ============================================================ */
+
+"use strict";
+
+/* ================================================================
+   1. データの読み書き（v1とそのまま互換）
+   記録とカスタム種目は、ブラウザの localStorage（端末内保存）に
+   入っています。サーバーには送りません。
+   ================================================================ */
+function loadRecords() {
+  try {
+    return JSON.parse(localStorage.getItem(CONFIG.STORAGE_RECORDS_KEY)) || [];
+  } catch (e) {
+    return []; // 保存データが壊れていたら空から始める
+  }
+}
+function saveRecords(records) {
+  localStorage.setItem(CONFIG.STORAGE_RECORDS_KEY, JSON.stringify(records));
+}
+function loadCustomExercises() {
+  try {
+    return JSON.parse(localStorage.getItem(CONFIG.STORAGE_CUSTOM_KEY)) || [];
+  } catch (e) {
+    return [];
+  }
+}
+function saveCustomExercises(list) {
+  localStorage.setItem(CONFIG.STORAGE_CUSTOM_KEY, JSON.stringify(list));
+}
+
+/* 初期種目＋カスタム種目を合わせた「使える種目すべて」 */
+function getAllExercises() {
+  return INITIAL_EXERCISES.concat(loadCustomExercises());
+}
+function exerciseById(id) {
+  return getAllExercises().find(function (ex) { return ex.id === id; });
+}
+function partName(partId) {
+  const part = PARTS.find(function (p) { return p.id === partId; });
+  return part ? part.name : partId;
+}
+/* 種別の日本語ラベル（画面表示用） */
+const TYPE_LABELS = { weight: "重量系", bodyweight: "自重系", time: "時間系" };
+
+/* ================================================================
+   2. RP計算（v1から流用）
+   基本：RP = 総ボリューム（重量 × 回数 × セット数）
+   ・自己ベスト更新 → その記録のRP × CONFIG.PB_BONUS（仮置き1.25）
+   ・6セット目以降の分 → 効率 × CONFIG.OVER_SET_EFFICIENCY（仮置き0.5）
+   ・時間系（プランク等）→ 秒数×セット × (100RP/60秒) で換算（仮置き）
+   ================================================================ */
+function calcRP(exercise, weight, reps, sets, recordsBefore) {
+  let rawVolume; // 自己ベスト比較に使う「素の総量」
+  let rp;
+
+  if (exercise.type === "time") {
+    // 時間系：重量は使わず、回数欄の「秒数」で計算する
+    rawVolume = reps * sets; // 合計秒数
+    rp = rawVolume * (CONFIG.TIME_RP_PER_60SEC / 60);
+  } else {
+    // 自重系で重量が空欄なら、設定の体重で計算する
+    const w = weight > 0 ? weight : (exercise.type === "bodyweight" ? CONFIG.DEFAULT_BODYWEIGHT_KG : 0);
+    rawVolume = w * reps * sets;
+    // セット効率：最初の FULL_SETS セットは通常、それ以降は効率ダウン
+    const fullSets = Math.min(sets, CONFIG.FULL_SETS);
+    const overSets = Math.max(sets - CONFIG.FULL_SETS, 0);
+    rp = w * reps * fullSets + w * reps * overSets * CONFIG.OVER_SET_EFFICIENCY;
+  }
+
+  // 自己ベスト判定：同種目の過去記録の最大ボリュームを超えたらボーナス
+  const prevVolumes = recordsBefore
+    .filter(function (r) { return r.exerciseId === exercise.id; })
+    .map(function (r) { return r.volume; });
+  const isPB = prevVolumes.length > 0 && rawVolume > Math.max.apply(null, prevVolumes);
+  if (isPB) rp = rp * CONFIG.PB_BONUS;
+
+  return { volume: rawVolume, rp: Math.round(rp), isPB: isPB };
+}
+
+/* ================================================================
+   3. ランク判定（v1から流用）
+   ある部位の「累計RP」から現在のランクを決めます。
+   加速モード中は閾値を CONFIG.ACCEL_DIVISOR で割ります（data.js参照）。
+   ================================================================ */
+function thresholdOf(rank) {
+  return CONFIG.ACCEL_MODE ? Math.floor(rank.min / CONFIG.ACCEL_DIVISOR) : rank.min;
+}
+function partTotalRP(partId, records) {
+  return records
+    .filter(function (r) { return r.part === partId; })
+    .reduce(function (sum, r) { return sum + r.rp; }, 0);
+}
+function rankForPart(partId, records) {
+  const total = partTotalRP(partId, records);
+  const hasRecord = records.some(function (r) { return r.part === partId; });
+
+  if (!hasRecord) {
+    // 記録が1件もない部位は「未記録」としてグレー表示
+    return { index: -1, name: "未記録", tier: "none", total: total, next: RANKS[0], remaining: thresholdOf(RANKS[0]), progress: 0 };
+  }
+  // 到達している一番上のランクを探す
+  let index = 0;
+  RANKS.forEach(function (rank, i) {
+    if (total >= thresholdOf(rank)) index = i;
+  });
+  const current = RANKS[index];
+  const next = RANKS[index + 1] || null;
+  let remaining = 0;
+  let progress = 1;
+  if (next) {
+    remaining = thresholdOf(next) - total;
+    const span = thresholdOf(next) - thresholdOf(current);
+    progress = span > 0 ? (total - thresholdOf(current)) / span : 1;
+  }
+  return { index: index, name: current.name, tier: current.tier, total: total, next: next, remaining: remaining, progress: progress };
+}
+
+/* ================================================================
+   4. ホーム画面（全身マップ＋部位チップ＋詳細パネル）
+   マップは画像なので部位ごとの色は変わりません。代わりに、
+   選択した部位に「その部位のランク色の光る輪（ハイライト）」を
+   重ねて、現状が分かるようにしています。
+   ================================================================ */
+let selectedPart = null;   // ホームで選択中の部位
+let currentSide = "front"; // 表示中の面（"front" | "back"）
+
+/* 褒めの一言：記録の状態に合わせて文面を変える */
+function renderPraise(records) {
+  const el = document.getElementById("praise");
+  if (records.length === 0) {
+    el.textContent = "筋肉が待ってます。まずは1回、記録してみよう。";
+    return;
+  }
+  const lastId = Math.max.apply(null, records.map(function (r) { return r.id; }));
+  const daysSince = (Date.now() - lastId) / (24 * 60 * 60 * 1000);
+  if (daysSince >= 7) {
+    el.textContent = "おかえり！久しぶりの記録、筋肉たちも待ってました。";
+    return;
+  }
+  // いちばん育っている部位を褒める
+  let best = null;
+  PARTS.forEach(function (part) {
+    const info = rankForPart(part.id, records);
+    if (info.index >= 0 && (!best || info.index > best.info.index)) best = { part: part, info: info };
+  });
+  el.textContent = best
+    ? "いい調子！" + best.part.name + "が「" + best.info.name + "」に育ってます。この調子で育てよう。"
+    : "記録ありがとう。ここから育成スタートです。";
+}
+
+/* タップ領域を今の面に合わせて作り直す（位置は data.js の MAP_POSITIONS） */
+function buildZones() {
+  const front = document.getElementById("zones-front");
+  const back = document.getElementById("zones-back");
+  front.innerHTML = "";
+  back.innerHTML = "";
+  [["front", front], ["back", back]].forEach(function (pair) {
+    const side = pair[0];
+    const box = pair[1];
+    MAP_SIDE_PARTS[side].forEach(function (key) {
+      const p = (MAP_POSITIONS[key] || {})[side];
+      if (!p) return;
+      const b = document.createElement("button");
+      b.className = "zone";
+      b.type = "button";
+      b.style.left = p[0] + "%";
+      b.style.top = p[1] + "%";
+      b.style.width = p[2] + "%";
+      b.style.height = p[3] + "%";
+      b.setAttribute("aria-label", partName(key));
+      b.addEventListener("click", function () { selectPart(key); });
+      box.appendChild(b);
+    });
+  });
+  front.style.display = currentSide === "front" ? "" : "none";
+  back.style.display = currentSide === "back" ? "" : "none";
+}
+
+/* 部位チップ（全7部位：部位名＋今のランク）を並べる */
+function buildChips(records) {
+  const chipsEl = document.getElementById("chips");
+  chipsEl.innerHTML = "";
+  PARTS.forEach(function (part) {
+    const info = rankForPart(part.id, records);
+    const b = document.createElement("button");
+    b.className = "chip" + (part.id === selectedPart ? " selected" : "");
+    b.type = "button";
+    b.dataset.part = part.id;
+    b.innerHTML = part.name + " <b>" + info.name + "</b>";
+    b.addEventListener("click", function () {
+      /* 今の面に無い部位（背中など）を選んだら、見える面へ自動で回す */
+      const pos = MAP_POSITIONS[part.id] || {};
+      if (!pos[currentSide] && pos[currentSide === "front" ? "back" : "front"]) {
+        setSide(currentSide === "front" ? "back" : "front");
+        setTimeout(function () { selectPart(part.id); }, 330);
+      } else {
+        selectPart(part.id);
+      }
+    });
+    chipsEl.appendChild(b);
+  });
+}
+
+/* ハイライト（ランク色の光る輪）を選択中の部位・今の面に合わせて出す */
+function showHighlight(records) {
+  const hl = document.getElementById("highlight");
+  if (!selectedPart) { hl.style.display = "none"; return; }
+  const p = (MAP_POSITIONS[selectedPart] || {})[currentSide];
+  if (!p) { hl.style.display = "none"; return; }
+  const info = rankForPart(selectedPart, records || loadRecords());
+  hl.style.left = p[0] + "%";
+  hl.style.top = p[1] + "%";
+  hl.style.width = p[2] + "%";
+  hl.style.height = p[3] + "%";
+  hl.style.setProperty("--hl", TIER_COLORS[info.tier]);
+  hl.style.display = "block";
+}
+
+/* 部位を選んだとき：詳細パネルにランクと「次まであと何RPか」を出す */
+function selectPart(partId) {
+  selectedPart = partId;
+  const records = loadRecords();
+  const info = rankForPart(partId, records);
+
+  document.getElementById("d-name").textContent = partName(partId);
+  const rankEl = document.getElementById("d-rank");
+  rankEl.textContent = info.name + "（累計 " + info.total.toLocaleString() + " RP）";
+  rankEl.className = "rank" + (info.index === -1 ? " plain" : "");
+  rankEl.style.color = info.index === -1 ? "" : TIER_COLORS[info.tier];
+  document.getElementById("d-bar").style.width = Math.round(info.progress * 100) + "%";
+  document.getElementById("d-next").textContent = info.index === -1
+    ? "まだ記録がありません。記録すると「ブロンズIII」から始まります。"
+    : (info.next
+      ? "次のランク「" + info.next.name + "」まで あと " + info.remaining.toLocaleString() + " RP"
+      : "最高ランクに到達しています。");
+  document.getElementById("d-record").disabled = false;
+
+  buildChips(records);
+  showHighlight(records);
+}
+
+/* ホーム全体の描き直し */
+function renderHome() {
+  const records = loadRecords();
+  renderPraise(records);
+  buildChips(records);
+  buildZones();
+
+  // 全部位のランク一覧
+  const list = document.getElementById("rank-list");
+  list.innerHTML = "";
+  PARTS.forEach(function (part) {
+    const info = rankForPart(part.id, records);
+    const li = document.createElement("li");
+    li.innerHTML =
+      '<span class="rank-dot" style="background:' + TIER_COLORS[info.tier] + '"></span>' +
+      "<span>" + part.name + "</span>" +
+      '<span class="rank-rp">' + info.total.toLocaleString() + " RP</span>" +
+      '<span class="rank-name">' + info.name + "</span>";
+    li.addEventListener("click", function () {
+      const pos = MAP_POSITIONS[part.id] || {};
+      if (!pos[currentSide] && pos[currentSide === "front" ? "back" : "front"]) {
+        setSide(currentSide === "front" ? "back" : "front");
+        setTimeout(function () { selectPart(part.id); }, 330);
+      } else {
+        selectPart(part.id);
+      }
+    });
+    list.appendChild(li);
+  });
+
+  if (selectedPart) selectPart(selectedPart);
+  else showHighlight(records);
+}
+
+/* 前面／背面の切り替え（回転アニメーション付き） */
+function setSide(side) {
+  if (side === currentSide) return;
+  const stage = document.getElementById("stage");
+  stage.classList.add("flipping");
+  setTimeout(function () {
+    currentSide = side;
+    document.getElementById("body-img").src =
+      side === "front" ? "assets/body-front.webp" : "assets/body-back.webp";
+    document.getElementById("tab-front").classList.toggle("active", side === "front");
+    document.getElementById("tab-back").classList.toggle("active", side === "back");
+    buildZones();
+    showHighlight();
+    stage.classList.remove("flipping");
+  }, 300);
+}
+
+/* ================================================================
+   5. 道標（ベンチプレスの推定1RMと挑戦ライン）
+   推定1RMは Epley式： 重量 × (1 + 回数/30)（1回のときは重量そのまま）。
+   「挑戦ライン」は、目標の1RMに届く筋力を「近い重量で何回できるか」
+   に逆算したものです： 必要回数 = 30 × (目標 ÷ 重量 − 1)。
+   ================================================================ */
+function estimate1RM(weight, reps) {
+  if (!weight || weight <= 0 || !reps || reps <= 0) return 0;
+  return reps === 1 ? weight : weight * (1 + reps / 30);
+}
+
+/* ベンチのベスト記録（推定1RMが最大のもの）を返す。無ければ null */
+function bestBench(records) {
+  let best = null;
+  records
+    .filter(function (r) { return r.exerciseId === ROADMAP.exerciseId && r.weight > 0 && r.reps > 0; })
+    .forEach(function (r) {
+      const est = estimate1RM(r.weight, r.reps);
+      if (!best || est > best.est) best = { record: r, est: est };
+    });
+  return best;
+}
+
+/* 2.5kg刻みに丸める（プレートの刻みに合わせる） */
+function roundToPlate(w) {
+  return Math.round(w / 2.5) * 2.5;
+}
+
+/* 目標に対する「挑戦ライン」の文を作る */
+function challengeLine(target, bestWeight) {
+  // 候補の重量：今のベスト重量 → 目標の9割 → 8割 → 7割（近い順）
+  const candidates = [];
+  if (bestWeight > 0 && bestWeight < target) candidates.push(bestWeight);
+  [0.9, 0.8, 0.7].forEach(function (ratio) {
+    const w = roundToPlate(target * ratio);
+    if (w > 0 && w < target && candidates.indexOf(w) === -1) candidates.push(w);
+  });
+  for (let i = 0; i < candidates.length; i++) {
+    const w = candidates[i];
+    const reps = 30 * (target / w - 1); // Epley式の逆算
+    if (reps >= 1 && reps <= 12) {
+      const frac = reps - Math.floor(reps);
+      let repsText;
+      if (frac <= 0.05) repsText = Math.round(reps) + "回";
+      else if (frac <= 0.5) repsText = Math.floor(reps) + "〜" + Math.ceil(reps) + "回";
+      else repsText = Math.ceil(reps) + "回";
+      return "挑戦ライン：" + w + "kg × " + repsText;
+    }
+  }
+  return "挑戦ライン：あと少し。近い重量で回数を伸ばそう";
+}
+
+function renderRoadmap() {
+  const records = loadRecords();
+  const body = document.getElementById("roadmap-body");
+  const best = bestBench(records);
+
+  if (!best) {
+    // ベンチの記録が無い人向けの案内（道標は記録から作られる）
+    body.innerHTML =
+      '<p class="now">まずベンチプレスを記録すると、あなたの今の実力から計算した道標がここに出ます。</p>';
+    return;
+  }
+
+  const r = best.record;
+  const estText = Math.round(best.est * 10) / 10;
+  let html = '<p class="now">あなたの現在：' + r.weight + "kg × " + r.reps + "回 → 推定1RM 約" +
+    estText + "kg（Epley式）。道標はこの実力から自動計算されます。</p>";
+  html += '<ul class="steps">';
+
+  // 到達済みの目安として、ベスト記録の重量そのものも一段目に出す
+  html += '<li class="done"><span class="dot"></span><span class="kg">' + r.weight +
+    'kg</span><span class="todo">到達済み ✓（現在のベスト）</span></li>';
+
+  ROADMAP.targets.forEach(function (target, i) {
+    const isLast = i === ROADMAP.targets.length - 1;
+    if (best.est >= target) {
+      html += '<li class="done"><span class="dot"></span><span class="kg">' + target +
+        'kg</span><span class="todo">到達済み ✓</span>' +
+        (isLast ? '<span class="prize">🏆 称号「' + ROADMAP.finalTitle + "」解放！</span>" : "") + "</li>";
+    } else {
+      html += '<li' + (isLast ? ' class="goal"' : "") + '><span class="dot"></span><span class="kg">' +
+        target + 'kg</span><span class="todo">' + challengeLine(target, r.weight) + "</span>" +
+        (isLast ? '<span class="prize">🏆 称号「' + ROADMAP.finalTitle + "」</span>" : "") + "</li>";
+    }
+  });
+
+  html += "</ul>";
+  body.innerHTML = html;
+}
+
+/* ================================================================
+   6. 称号（記録データから判定できるものだけ）
+   定義は data.js の TITLES。ここは「解放されているか」の判定です。
+   ================================================================ */
+function titleUnlocked(titleId, records) {
+  switch (titleId) {
+    case "first-record":
+      return records.length >= 1;
+    case "records-10":
+      return records.length >= 10;
+    case "all-parts":
+      return PARTS.every(function (p) {
+        return records.some(function (r) { return r.part === p.id; });
+      });
+    case "pb-update":
+      return records.some(function (r) { return r.isPB; });
+    case "comeback": {
+      // 記録の時刻（id = ミリ秒のタイムスタンプ）で並べ、7日以上の間隔があるか
+      const sorted = records.slice().sort(function (a, b) { return a.id - b.id; });
+      for (let i = 1; i < sorted.length; i++) {
+        if (sorted[i].id - sorted[i - 1].id >= 7 * 24 * 60 * 60 * 1000) return true;
+      }
+      return false;
+    }
+    case "gold-part": {
+      // ゴールド帯（RANKS のゴールドIII以降）に届いた部位があるか
+      const goldIndex = RANKS.findIndex(function (rank) { return rank.tier === "gold"; });
+      return PARTS.some(function (p) { return rankForPart(p.id, records).index >= goldIndex; });
+    }
+    case "bench-100": {
+      const best = bestBench(records);
+      return !!best && best.est >= 100;
+    }
+    default:
+      return false;
+  }
+}
+
+function renderTitles() {
+  const records = loadRecords();
+  const list = document.getElementById("title-list");
+  list.innerHTML = "";
+  TITLES.forEach(function (title) {
+    const unlocked = titleUnlocked(title.id, records);
+    const li = document.createElement("li");
+    if (!unlocked) li.className = "locked";
+    li.innerHTML =
+      '<span class="title-badge">' + (unlocked ? "🏆" : "🔒") + "</span>" +
+      '<span><span class="title-name">' + title.name + "</span>" +
+      '<span class="title-desc" style="display:block">' + title.desc + "</span></span>" +
+      (unlocked ? '<span class="prize" style="margin-left:auto;color:#ffd54f;font-size:12px">解放済み</span>' : "");
+    list.appendChild(li);
+  });
+}
+
+/* ================================================================
+   7. 履歴（v1から流用）
+   ================================================================ */
+function renderHistory() {
+  const records = loadRecords().slice().sort(function (a, b) { return b.id - a.id; });
+  const list = document.getElementById("history-list");
+  list.innerHTML = "";
+  document.getElementById("history-empty").style.display = records.length ? "none" : "block";
+
+  records.forEach(function (r) {
+    const ex = exerciseById(r.exerciseId);
+    const exName = ex ? ex.name : r.exerciseName;
+    const li = document.createElement("li");
+    let detail;
+    if (ex && ex.type === "time") {
+      detail = r.reps + "秒 × " + r.sets + "セット";
+    } else {
+      detail = r.weight + "kg × " + r.reps + "回 × " + r.sets + "セット";
+    }
+    li.innerHTML =
+      '<button class="history-delete" type="button">削除</button>' +
+      '<div class="history-main">' + exName + "（" + partName(r.part) + "）</div>" +
+      '<div class="history-sub">' + r.date + " ／ " + detail + " ／ +" + r.rp.toLocaleString() + " RP" +
+      (r.isPB ? " ／ 自己ベスト更新！" : "") + "</div>";
+    // 削除ボタン：間違えた記録を取り消すため
+    li.querySelector(".history-delete").addEventListener("click", function () {
+      saveRecords(loadRecords().filter(function (x) { return x.id !== r.id; }));
+      renderHistory();
+      renderHome();
+    });
+    list.appendChild(li);
+  });
+}
+
+/* ================================================================
+   8. 画面の切り替え（切り替え時に各画面を最新状態に描き直す）
+   ================================================================ */
+function showView(viewName) {
+  document.querySelectorAll(".tab").forEach(function (tab) {
+    tab.classList.toggle("active", tab.dataset.view === viewName);
+  });
+  document.querySelectorAll(".view").forEach(function (view) {
+    view.classList.toggle("active", view.id === "view-" + viewName);
+  });
+  if (viewName === "home") renderHome();
+  if (viewName === "roadmap") renderRoadmap();
+  if (viewName === "titles") renderTitles();
+  if (viewName === "history") renderHistory();
+}
+
+/* ================================================================
+   9. 記録フォームまわり（v1から流用＋ライブRP表示）
+   ================================================================ */
+/* 部位セレクトや種目セレクトの中身を作る */
+function buildSelects() {
+  const filter = document.getElementById("input-part-filter");
+  filter.innerHTML = '<option value="">すべての部位</option>' +
+    PARTS.map(function (p) { return '<option value="' + p.id + '">' + p.name + "</option>"; }).join("");
+
+  const customPart = document.getElementById("custom-part");
+  customPart.innerHTML =
+    PARTS.map(function (p) { return '<option value="' + p.id + '">' + p.name + "</option>"; }).join("");
+
+  refreshExerciseOptions("");
+}
+
+/* 選んだ部位に合わせて種目の候補を絞る */
+function refreshExerciseOptions(partId, keepExerciseId) {
+  const select = document.getElementById("input-exercise");
+  const exercises = getAllExercises().filter(function (ex) {
+    return !partId || ex.part === partId;
+  });
+  select.innerHTML = exercises.map(function (ex) {
+    return '<option value="' + ex.id + '">' + ex.name + "（" + partName(ex.part) + "・" + TYPE_LABELS[ex.type] + "）</option>";
+  }).join("");
+  if (keepExerciseId && exercises.some(function (ex) { return ex.id === keepExerciseId; })) {
+    select.value = keepExerciseId;
+  }
+  updateExerciseNote();
+  updateLiveRP();
+}
+
+/* 種目に応じて入力欄の説明を変える（時間系は「秒数」など） */
+function updateExerciseNote() {
+  const ex = exerciseById(document.getElementById("input-exercise").value);
+  const note = document.getElementById("exercise-type-note");
+  const repsLabel = document.getElementById("label-reps");
+  if (!ex) { note.textContent = ""; return; }
+  if (ex.type === "time") {
+    note.textContent = "時間系の種目です。「回数」の欄に秒数を入れてください（例：プランク60秒 → 60）。";
+    repsLabel.firstChild.textContent = "秒数 ";
+  } else if (ex.type === "bodyweight") {
+    note.textContent = "自重系の種目です。重量は空欄でOK（体重 " + CONFIG.DEFAULT_BODYWEIGHT_KG + "kgとして計算します）。加重している場合は重さを入れてください。";
+    repsLabel.firstChild.textContent = "回数 ";
+  } else {
+    note.textContent = "重量系の種目です。";
+    repsLabel.firstChild.textContent = "回数 ";
+  }
+}
+
+/* 記録中ライブRP：入力中の内容で得られるRPをその場で計算して見せる。
+   計算は保存時と同じ calcRP を使うので、表示と実際の獲得RPは一致します。 */
+function updateLiveRP() {
+  const el = document.getElementById("live-rp");
+  const ex = exerciseById(document.getElementById("input-exercise").value);
+  const weight = parseFloat(document.getElementById("input-weight").value) || 0;
+  const reps = parseInt(document.getElementById("input-reps").value, 10) || 0;
+  const sets = parseInt(document.getElementById("input-sets").value, 10) || 0;
+
+  if (!ex || reps <= 0 || sets <= 0 || (ex.type === "weight" && weight <= 0)) {
+    el.textContent = "入力すると、獲得できるRPがここに出ます。";
+    return;
+  }
+  const result = calcRP(ex, weight, reps, sets, loadRecords());
+  el.textContent = "この内容だと +" + result.rp.toLocaleString() + " RP" +
+    (result.isPB ? "（自己ベスト更新ボーナス込み！）" : "") +
+    " ― " + partName(ex.part) + " に入ります。";
+}
+
+/* 「前回の内容をコピー」：同種目の直近の記録を入力欄に戻す */
+function copyPrevious() {
+  const exerciseId = document.getElementById("input-exercise").value;
+  const note = document.getElementById("copy-note");
+  const prev = loadRecords()
+    .filter(function (r) { return r.exerciseId === exerciseId; })
+    .sort(function (a, b) { return b.id - a.id; })[0];
+  if (!prev) {
+    note.textContent = "この種目の前回記録はまだありません。";
+    return;
+  }
+  document.getElementById("input-weight").value = prev.weight || "";
+  document.getElementById("input-reps").value = prev.reps;
+  document.getElementById("input-sets").value = prev.sets;
+  note.textContent = "前回（" + prev.date + "）の内容を入れました。";
+  updateLiveRP();
+}
+
+/* 記録を保存する。保存前にその部位のランクを覚えておき、
+   保存後に上がっていたらランクアップ演出を出す */
+function saveRecord() {
+  const note = document.getElementById("save-note");
+  const ex = exerciseById(document.getElementById("input-exercise").value);
+  const weight = parseFloat(document.getElementById("input-weight").value) || 0;
+  const reps = parseInt(document.getElementById("input-reps").value, 10) || 0;
+  const sets = parseInt(document.getElementById("input-sets").value, 10) || 0;
+
+  if (!ex) { note.textContent = "種目を選んでください。"; return; }
+  if (reps <= 0 || sets <= 0) { note.textContent = "回数（秒数）とセット数を入れてください。"; return; }
+  if (ex.type === "weight" && weight <= 0) { note.textContent = "重量系の種目は重量を入れてください。"; return; }
+
+  const records = loadRecords();
+  const before = rankForPart(ex.part, records);
+  const result = calcRP(ex, weight, reps, sets, records);
+
+  const now = new Date();
+  records.push({
+    id: Date.now(),
+    date: now.toLocaleDateString("ja-JP") + " " + now.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" }),
+    exerciseId: ex.id,
+    exerciseName: ex.name, // 種目が後で消えても履歴が読めるよう名前も残す
+    part: ex.part,
+    weight: weight, reps: reps, sets: sets,
+    volume: result.volume, rp: result.rp, isPB: result.isPB,
+  });
+  saveRecords(records);
+
+  const after = rankForPart(ex.part, records);
+  note.textContent = "+" + result.rp.toLocaleString() + " RP を獲得しました。" + (result.isPB ? "自己ベスト更新ボーナス込みです！" : "");
+
+  selectedPart = ex.part;
+  showView("home");
+
+  // ランクが上がっていたらバナー＋対象部位のハイライトを光らせる
+  if (after.index > before.index) {
+    const banner = document.getElementById("rankup-banner");
+    banner.textContent = "🎉 ランクアップ！ " + partName(ex.part) + " が「" + after.name + "」になりました！";
+    banner.classList.remove("hidden");
+    const pos = MAP_POSITIONS[ex.part] || {};
+    if (!pos[currentSide] && pos[currentSide === "front" ? "back" : "front"]) {
+      setSide(currentSide === "front" ? "back" : "front");
+    }
+    const hl = document.getElementById("highlight");
+    hl.classList.add("rankup-glow");
+    setTimeout(function () { hl.classList.remove("rankup-glow"); }, 3200);
+    setTimeout(function () { banner.classList.add("hidden"); }, 5000);
+  }
+}
+
+/* カスタム種目の追加 */
+function addCustomExercise() {
+  const note = document.getElementById("custom-note");
+  const name = document.getElementById("custom-name").value.trim();
+  const part = document.getElementById("custom-part").value;
+  const type = document.getElementById("custom-type").value;
+  if (!name) { note.textContent = "種目名を入れてください。"; return; }
+  if (getAllExercises().some(function (ex) { return ex.name === name; })) {
+    note.textContent = "同じ名前の種目が既にあります。";
+    return;
+  }
+  const list = loadCustomExercises();
+  const newEx = { id: "custom-" + Date.now(), name: name, part: part, type: type };
+  list.push(newEx);
+  saveCustomExercises(list);
+
+  document.getElementById("custom-name").value = "";
+  note.textContent = "「" + name + "」を追加しました。上の種目欄から選べます。";
+  // 追加した種目をすぐ選べる状態にする
+  document.getElementById("input-part-filter").value = "";
+  refreshExerciseOptions("", newEx.id);
+}
+
+/* ================================================================
+   10. イベント登録と初期表示（ページを開いたときの処理）
+   ================================================================ */
+document.querySelectorAll(".tab").forEach(function (tab) {
+  tab.addEventListener("click", function () { showView(tab.dataset.view); });
+});
+document.getElementById("tab-front").addEventListener("click", function () { setSide("front"); });
+document.getElementById("tab-back").addEventListener("click", function () { setSide("back"); });
+document.getElementById("btn-rotate").addEventListener("click", function () {
+  setSide(currentSide === "front" ? "back" : "front");
+});
+document.getElementById("d-record").addEventListener("click", function () {
+  if (!selectedPart) return;
+  // 選んだ部位で絞り込んだ状態で記録画面へ
+  document.getElementById("input-part-filter").value = selectedPart;
+  refreshExerciseOptions(selectedPart);
+  showView("record");
+});
+document.getElementById("input-part-filter").addEventListener("change", function () {
+  refreshExerciseOptions(this.value);
+});
+document.getElementById("input-exercise").addEventListener("change", function () {
+  updateExerciseNote();
+  updateLiveRP();
+});
+["input-weight", "input-reps", "input-sets"].forEach(function (id) {
+  document.getElementById(id).addEventListener("input", updateLiveRP);
+});
+document.getElementById("btn-copy-prev").addEventListener("click", copyPrevious);
+document.getElementById("btn-save").addEventListener("click", saveRecord);
+document.getElementById("btn-add-exercise").addEventListener("click", addCustomExercise);
+
+/* PWA：Service Worker（単純なキャッシュのみ）を登録する。
+   file:// で開いた場合など、使えない環境では何もしません。 */
+if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+  navigator.serviceWorker.register("sw.js").catch(function () { /* 登録できなくてもアプリは動きます */ });
+}
+
+/* 最初の表示 */
+buildSelects();
+renderHome();
+renderHistory();

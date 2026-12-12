@@ -1,0 +1,207 @@
+/* ============================================================
+   style.css ― 見た目（色・大きさ・並び方）を決めるファイル
+   ------------------------------------------------------------
+   ・画面の部品そのものは index.html、動きは app.js にあります。
+   ・全体の雰囲気は「ダークな育成ゲーム風」（v2試作の方向性）です。
+     色を変えたいときは、下の「テーマ色」の変数を変えると
+     まとめて変わります。
+   ・ランクの色（金・銀など）そのものは data.js の TIER_COLORS で
+     決めています（チップやハイライトの色に使います）。
+   ============================================================ */
+
+/* テーマ色：ここを変えるとアプリ全体の雰囲気が変わります */
+:root {
+  --bg-deep: #0b0e1a;        /* 背景のいちばん暗い色（PWAの theme_color と同じ） */
+  --bg-top: #232946;         /* 背景グラデーションの上側 */
+  --card: rgba(255, 255, 255, 0.05); /* カードの背景（半透明） */
+  --card-border: rgba(255, 255, 255, 0.12); /* カードの枠線 */
+  --text: #e8eaf6;           /* 基本の文字色 */
+  --muted: #9fa8da;          /* 薄い説明文の色 */
+  --accent: #ffb300;         /* ボタンなどの強調色（ゴールド） */
+  --accent2: #ff7043;        /* 強調色のグラデーション相手（オレンジ） */
+  --accent-text: #1a1200;    /* 強調色の上に乗る文字色 */
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: -apple-system, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+  background: radial-gradient(120% 90% at 50% 0%, var(--bg-top) 0%, var(--bg-deep) 60%);
+  background-color: var(--bg-deep);
+  color: var(--text);
+  min-height: 100vh;
+}
+
+/* スマホ幅に寄せた中央カラム。広い画面でも崩れません */
+.app { max-width: 440px; margin: 0 auto; padding: 18px 14px 40px; }
+
+/* --- ヘッダー --- */
+.app-header { display: flex; justify-content: space-between; align-items: center; }
+.ttl { font-size: 13px; letter-spacing: 0.25em; color: var(--muted); }
+.season { color: #ffd54f; font-size: 12px; }
+.subtitle { color: var(--muted); margin: 4px 0 12px; font-size: 12px; }
+.app-footer { color: #7986cb; font-size: 11px; text-align: center; margin-top: 18px; line-height: 1.7; }
+.muted { color: var(--muted); font-size: 13px; line-height: 1.6; }
+.hidden { display: none !important; }
+
+/* --- 画面切り替えタブ --- */
+.tabs { display: flex; gap: 5px; margin-bottom: 14px; }
+.tab {
+  flex: 1; padding: 9px 0; border-radius: 999px; cursor: pointer;
+  background: rgba(255, 255, 255, 0.06); color: var(--text);
+  border: 1px solid rgba(255, 255, 255, 0.2); font-size: 13px;
+}
+.tab.active {
+  background: rgba(255, 213, 79, 0.18); color: #ffd54f;
+  border-color: #ffd54f; font-weight: 700;
+}
+
+/* 画面は1つだけ表示（app.js が .active を付け替えます） */
+.view { display: none; }
+.view.active { display: block; }
+
+/* --- カード（ダークな半透明の箱） --- */
+.card-like {
+  background: var(--card); border: 1px solid var(--card-border);
+  border-radius: 16px; padding: 14px 16px; margin-bottom: 12px;
+}
+.card-title { font-size: 15px; margin-bottom: 10px; }
+
+/* --- 褒めの一言 --- */
+.praise {
+  background: rgba(255, 213, 79, 0.1); border: 1px solid rgba(255, 213, 79, 0.35);
+  border-radius: 12px; padding: 9px 12px; font-size: 13px; color: #ffe082; margin-bottom: 10px;
+}
+
+/* --- 前面／背面タブ --- */
+.side-tabs { display: flex; gap: 8px; justify-content: center; margin-bottom: 8px; }
+.side-tabs button {
+  background: rgba(255, 255, 255, 0.07); color: #c5cae9;
+  border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 999px;
+  padding: 7px 20px; font-size: 13px; cursor: pointer;
+}
+.side-tabs button.active {
+  background: rgba(255, 213, 79, 0.18); color: #ffd54f;
+  border-color: #ffd54f; font-weight: 700;
+}
+
+/* --- 全身マップ --- */
+.stage { position: relative; text-align: center; transition: transform 0.3s ease; }
+.stage.flipping { transform: scaleX(0.06); }
+.stage img { width: 78%; max-width: 300px; filter: drop-shadow(0 0 22px rgba(255, 180, 0, 0.25)); }
+.zone { position: absolute; border: none; background: transparent; cursor: pointer; border-radius: 50%; z-index: 3; padding: 0; }
+/* 選択中ハイライト：選んだ部位の場所で光る輪（色は app.js がランク色に変えます） */
+.highlight {
+  position: absolute; border-radius: 50%; pointer-events: none; z-index: 2; display: none;
+  border: 3px solid var(--hl, #ffd54f);
+  box-shadow: 0 0 18px 4px var(--hl, #ffd54f), inset 0 0 18px rgba(255, 255, 255, 0.25);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 0.95; transform: scale(1); }
+  50% { opacity: 0.55; transform: scale(1.06); }
+}
+/* ランクアップした部位のハイライトが強く光る（app.js が一時的に付けます） */
+.highlight.rankup-glow { animation: pulse 0.5s ease-in-out 6; border-width: 5px; }
+.rotate-row { text-align: center; margin-top: 6px; }
+.rotate-btn {
+  background: rgba(255, 255, 255, 0.08); color: var(--text);
+  border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 999px;
+  padding: 7px 18px; font-size: 13px; cursor: pointer;
+}
+
+/* --- 部位チップ --- */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 12px 0; }
+.chip {
+  font-size: 12px; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 999px;
+  padding: 6px 11px; background: rgba(255, 255, 255, 0.06); color: var(--text); cursor: pointer;
+}
+.chip b { color: #ffd54f; font-weight: 700; }
+.chip.selected { border-color: #ffd54f; background: rgba(255, 213, 79, 0.15); }
+
+/* --- 部位の詳細パネル --- */
+.detail h2 { font-size: 18px; margin-bottom: 2px; }
+.detail .rank { font-size: 22px; font-weight: 700; color: #ffd54f; }
+.detail .rank.plain { color: #c5cae9; }
+.bar { height: 10px; border-radius: 5px; background: rgba(255, 255, 255, 0.12); overflow: hidden; margin: 10px 0 6px; }
+.bar > div { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 5px; transition: width 0.4s ease; }
+.next { font-size: 12px; color: var(--muted); }
+
+/* --- 大きな実行ボタン（記録する等） --- */
+.record-btn {
+  display: block; width: 100%; margin-top: 14px; padding: 14px; border: none; border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--accent2)); color: var(--accent-text);
+  font-size: 15px; font-weight: 700; cursor: pointer;
+}
+.record-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* --- ランク一覧 --- */
+.rank-list, .history-list, .title-list { list-style: none; }
+.rank-list li {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 2px; border-bottom: 1px solid var(--card-border); cursor: pointer; font-size: 14px;
+}
+.rank-list li:last-child { border-bottom: none; }
+.rank-dot { width: 16px; height: 16px; border-radius: 50%; flex: none; border: 1px solid rgba(0, 0, 0, 0.4); }
+.rank-list .rank-name { margin-left: auto; font-weight: 700; }
+.rank-list .rank-rp { color: var(--muted); font-size: 12px; }
+
+/* --- フォーム（記録入力） --- */
+label { display: block; margin-bottom: 12px; font-size: 14px; }
+input, select {
+  width: 100%; margin-top: 5px; padding: 11px; border-radius: 10px;
+  background: rgba(0, 0, 0, 0.35); color: var(--text);
+  border: 1px solid var(--card-border);
+  font-size: 16px; /* 16px未満だと iPhone で勝手に拡大されるのを防ぐ */
+}
+button { font-family: inherit; }
+#btn-copy-prev {
+  width: 100%; margin-bottom: 4px; padding: 11px 16px; border-radius: 10px; cursor: pointer;
+  background: rgba(255, 255, 255, 0.08); color: var(--text);
+  border: 1px solid rgba(255, 255, 255, 0.25); font-size: 14px;
+}
+/* 記録中ライブRPの表示 */
+.live-rp {
+  background: rgba(255, 213, 79, 0.08); border: 1px dashed rgba(255, 213, 79, 0.4);
+  border-radius: 10px; padding: 9px 12px; font-size: 14px; color: #ffe082; margin: 4px 0 2px;
+}
+
+/* --- 道標 --- */
+.roadmap .now { font-size: 13px; color: var(--muted); margin-bottom: 10px; line-height: 1.7; }
+.steps { list-style: none; }
+.steps li { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 13px; }
+.steps .dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #7986cb; flex: none; }
+.steps li.done .dot { background: var(--accent); border-color: var(--accent); }
+.steps li.goal .dot { border-color: #ffd54f; box-shadow: 0 0 10px rgba(255, 213, 79, 0.7); }
+.steps .kg { font-weight: 700; width: 52px; flex: none; }
+.steps .todo { color: var(--muted); font-size: 12px; }
+.steps .prize { color: #ffd54f; font-size: 12px; }
+
+/* --- 称号 --- */
+.title-list li {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 2px; border-bottom: 1px solid var(--card-border);
+}
+.title-list li:last-child { border-bottom: none; }
+.title-badge { font-size: 20px; flex: none; }
+.title-list .title-name { font-weight: 700; font-size: 14px; }
+.title-list .title-desc { color: var(--muted); font-size: 12px; margin-top: 1px; }
+/* 未解放の称号はグレー表示 */
+.title-list li.locked { opacity: 0.45; filter: grayscale(1); }
+
+/* --- 履歴 --- */
+.history-list li { padding: 10px 2px; border-bottom: 1px solid var(--card-border); }
+.history-list li:last-child { border-bottom: none; }
+.history-main { font-weight: 600; font-size: 14px; }
+.history-sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.history-delete {
+  float: right; padding: 5px 10px; font-size: 13px; border-radius: 8px; cursor: pointer;
+  background: rgba(255, 255, 255, 0.08); color: var(--text); border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+/* --- ランクアップのバナー --- */
+.rankup-banner {
+  background: linear-gradient(90deg, #7c3aed, #ffd23f);
+  color: #14100a; font-weight: 800; text-align: center;
+  border-radius: 12px; padding: 13px; margin-bottom: 12px; font-size: 17px;
+}
