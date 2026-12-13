@@ -129,7 +129,7 @@ function renderSeason(records) {
   const cur = currentSeason();
   const fmt = function (d) { return (d.getMonth() + 1) + "/" + d.getDate(); };
   document.getElementById("season-now").textContent =
-    "現在のシーズン（" + fmt(cur.start) + "〜" + fmt(new Date(cur.end - 86400000)) + "）残り " + cur.daysLeft + " 日";
+    "プレシーズン（" + fmt(cur.start) + "〜" + fmt(new Date(cur.end - 86400000)) + "）残り " + cur.daysLeft + " 日";
   const fill = function (elId, picker) {
     const el = document.getElementById(elId);
     el.innerHTML = "";
