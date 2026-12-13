@@ -112,6 +112,10 @@
       <section class="card-like">
         <h2 class="card-title">トレーニングを記録</h2>
 
+        <label>日付<span class="muted">※過去の記録も入れられます（紙や他アプリからの移行用）</span>
+          <input id="input-date" type="date">
+        </label>
+
         <label>部位で絞り込み
           <select id="input-part-filter"></select>
         </label>
@@ -208,6 +212,8 @@
           <button id="backup-export" class="backup-btn" type="button">書き出す</button>
           <label class="backup-btn" for="backup-import">読み込む</label>
           <input id="backup-import" type="file" accept=".json,application/json" hidden>
+          <label class="backup-btn" for="csv-import">他アプリのCSVを取り込む</label>
+          <input id="csv-import" type="file" accept=".csv,text/csv" hidden>
           <p id="backup-msg" class="muted"></p>
         </div>
       </section>

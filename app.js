@@ -673,9 +673,15 @@ function saveRecord() {
   const result = calcRP(ex, weight, reps, sets, records);
 
   const now = new Date();
+  const dateInput = document.getElementById("input-date").value;
+  let dateStr = now.toLocaleDateString("ja-JP") + " " + now.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+  if (dateInput) {
+    const p = dateInput.split("-");
+    dateStr = (+p[0]) + "/" + (+p[1]) + "/" + (+p[2]) + " 12:00";
+  }
   records.push({
     id: Date.now(),
-    date: now.toLocaleDateString("ja-JP") + " " + now.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" }),
+    date: dateStr,
     exerciseId: ex.id,
     exerciseName: ex.name, // 種目が後で消えても履歴が読めるよう名前も残す
     part: ex.part,
@@ -834,6 +840,98 @@ document.getElementById("backup-import").addEventListener("change", function (ev
     }
     msg.textContent = added + "件の記録を読み込みました。";
     renderHistory(); renderHome();
+  });
+  ev.target.value = "";
+});
+
+
+/* 日付欄の初期値＝今日（未来日は選べない） */
+(function () {
+  const el = document.getElementById("input-date");
+  const n = new Date();
+  const iso = n.getFullYear() + "-" + String(n.getMonth() + 1).padStart(2, "0") + "-" + String(n.getDate()).padStart(2, "0");
+  el.value = iso; el.max = iso;
+})();
+
+/* ================================================================
+   他アプリのCSV取り込み（筋トレMEMO・Strong・Hevyなど）
+   列名から 日付/種目/重量/回数 を探して読みます。
+   同じ日・同じ種目・同じ重量×回数の行はセット数にまとめます。
+   種目名が一致しないものは、名前から部位を推測してカスタム種目化。
+   ================================================================ */
+function guessPart(name) {
+  const rules = [
+    [/ベンチ|フライ|チェスト|腕立て|プッシュアップ/, "chest"],
+    [/スクワット|レッグ|ランジ|カーフ|デッドリフト/, "legs"],
+    [/ラット|ロー|懸垂|チンニング|プルダウン|背筋/, "back"],
+    [/ショルダー|サイドレイズ|リアレイズ|アップライト/, "shoulders"],
+    [/カール/, "biceps"],
+    [/プレスダウン|エクステンション|ディップス|キックバック/, "triceps"],
+    [/クランチ|プランク|レッグレイズ|アブ/, "core"]
+  ];
+  for (const r of rules) if (r[0].test(name)) return r[1];
+  return null;
+}
+document.getElementById("csv-import").addEventListener("change", function (ev) {
+  const f = ev.target.files[0];
+  const msg = document.getElementById("backup-msg");
+  if (!f) return;
+  f.text().then(function (text) {
+    const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter(function (l) { return l.trim(); });
+    if (lines.length < 2) { msg.textContent = "CSVの中身が読めませんでした。"; return; }
+    const split = function (l) { return l.split(",").map(function (s) { return s.trim().replace(/^"|"$/g, ""); }); };
+    const head = split(lines[0]);
+    const find = function (keys) {
+      for (let i = 0; i < head.length; i++)
+        for (const k of keys) if (head[i].toLowerCase().includes(k)) return i;
+      return -1;
+    };
+    const ci = {
+      date: find(["日付", "date"]),
+      name: find(["種目", "exercise", "メニュー"]),
+      weight: find(["重量", "weight", "kg"]),
+      reps: find(["回数", "reps", "rep"])
+    };
+    if (ci.date < 0 || ci.name < 0 || ci.reps < 0) {
+      msg.textContent = "列（日付・種目・回数）が見つかりませんでした。形式をモコに教えてください。";
+      return;
+    }
+    /* 行を集計：日付+種目+重量+回数 → セット数 */
+    const agg = {};
+    lines.slice(1).forEach(function (l) {
+      const c = split(l);
+      const dm = String(c[ci.date]).match(/(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+      if (!dm || !c[ci.name]) return;
+      const weight = ci.weight >= 0 ? parseFloat(c[ci.weight]) || 0 : 0;
+      const reps = parseInt(c[ci.reps], 10) || 0;
+      if (reps <= 0) return;
+      const key = dm[1] + "/" + (+dm[2]) + "/" + (+dm[3]) + "|" + c[ci.name] + "|" + weight + "|" + reps;
+      agg[key] = (agg[key] || 0) + 1;
+    });
+    const records = loadRecords();
+    const customs = loadCustomExercises();
+    let added = 0, skipped = 0;
+    Object.keys(agg).sort().forEach(function (key) {
+      const p = key.split("|");
+      const dateStr = p[0] + " 12:00", name = p[1], weight = parseFloat(p[2]), reps = parseInt(p[3], 10), sets = agg[key];
+      let ex = getAllExercises().find(function (e) { return e.name === name; });
+      if (!ex) {
+        const part = guessPart(name);
+        if (!part) { skipped++; return; }
+        ex = { id: "custom-" + Date.now() + "-" + added, name: name, part: part, type: weight > 0 ? "weight" : "bodyweight" };
+        customs.push(ex); saveCustomExercises(customs);
+      }
+      const result = calcRP(ex, weight, reps, sets, records);
+      records.push({
+        id: Date.now() + added, date: dateStr, exerciseId: ex.id, exerciseName: ex.name,
+        part: ex.part, weight: weight, reps: reps, sets: sets,
+        rp: result.rp, isPB: result.isPB
+      });
+      added++;
+    });
+    saveRecords(records);
+    msg.textContent = added + "件取り込みました" + (skipped ? "（部位が分からず" + skipped + "件スキップ）" : "") + "。";
+    renderHistory(); renderHome(); buildSelects();
   });
   ev.target.value = "";
 });
