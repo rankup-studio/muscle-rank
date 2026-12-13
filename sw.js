@@ -11,7 +11,7 @@
 
 "use strict";
 
-var CACHE_NAME = "muscle-rank-v5";
+var CACHE_NAME = "muscle-rank-v6";
 
 /* キャッシュするファイル一覧（このフォルダのアプリ一式） */
 var CACHE_FILES = [
@@ -53,12 +53,28 @@ self.addEventListener("activate", function (event) {
   );
 });
 
-/* 通信時：キャッシュにあればそれを返し、無ければネットへ取りに行く（単純なキャッシュ優先） */
+/* 通信時：
+   HTML/JS/CSS は「ネット優先」（更新がすぐ届く。オフライン時はキャッシュ）
+   画像は「キャッシュ優先」（重いので速さ優先） */
 self.addEventListener("fetch", function (event) {
   if (event.request.method !== "GET") return;
-  event.respondWith(
-    caches.match(event.request).then(function (cached) {
-      return cached || fetch(event.request);
-    })
-  );
+  var url = event.request.url;
+  var isCode = /\.(html|js|css|json)(\?|$)/.test(url) || url.endsWith("/");
+  if (isCode) {
+    event.respondWith(
+      fetch(event.request).then(function (res) {
+        var copy = res.clone();
+        caches.open(CACHE_NAME).then(function (cache) { cache.put(event.request, copy); });
+        return res;
+      }).catch(function () {
+        return caches.match(event.request);
+      })
+    );
+  } else {
+    event.respondWith(
+      caches.match(event.request).then(function (cached) {
+        return cached || fetch(event.request);
+      })
+    );
+  }
 });
