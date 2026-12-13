@@ -197,7 +197,7 @@ function buildChips(records) {
     b.className = "chip" + (part.id === selectedPart ? " selected" : "");
     b.type = "button";
     b.dataset.part = part.id;
-    b.innerHTML = part.name + " <b>" + info.name + "</b>";
+    b.innerHTML = part.name + " <b>" + info.name + "</b><small class=\"chip-last\">" + lastTrainedLabel(part.id, records) + "</small>";
     b.addEventListener("click", function () {
       /* 今の面に無い部位（背中など）を選んだら、見える面へ自動で回す */
       const pos = MAP_POSITIONS[part.id] || {};
@@ -239,11 +239,11 @@ function selectPart(partId) {
   rankEl.className = "rank" + (info.index === -1 ? " plain" : "");
   rankEl.style.color = info.index === -1 ? "" : TIER_COLORS[info.tier];
   document.getElementById("d-bar").style.width = Math.round(info.progress * 100) + "%";
-  document.getElementById("d-next").textContent = info.index === -1
+  document.getElementById("d-next").textContent = (daysSincePart(partId, records) === null ? "" : "前回：" + lastTrainedLabel(partId, records) + "　") + (info.index === -1
     ? "まだ記録がありません。記録すると「ブロンズIII」から始まります。"
     : (info.next
       ? "次のランク「" + info.next.name + "」まで あと " + info.remaining.toLocaleString() + " RP"
-      : "最高ランクに到達しています。");
+      : "最高ランクに到達しています。"));
   document.getElementById("d-record").disabled = false;
 
   buildChips(records);
@@ -450,13 +450,84 @@ function renderTitles() {
 /* ================================================================
    7. 履歴（v1から流用）
    ================================================================ */
+
+/* 記録の日付文字列（"2026/12/13 23:05"）から日付だけを取り出す */
+function recordDay(r) {
+  const m = String(r.date).match(/(\d{4})\/(\d{1,2})\/(\d{1,2})/);
+  if (!m) return null;
+  return { y: +m[1], mo: +m[2], d: +m[3], key: m[1] + "/" + m[2] + "/" + m[3] };
+}
+/* その部位を最後に鍛えたのが何日前か（今日=0）。記録なしは null */
+function daysSincePart(partId, records) {
+  let latest = null;
+  records.forEach(function (r) {
+    if (r.part !== partId) return;
+    const day = recordDay(r);
+    if (!day) return;
+    const t = new Date(day.y, day.mo - 1, day.d).getTime();
+    if (latest === null || t > latest) latest = t;
+  });
+  if (latest === null) return null;
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  return Math.round((today - latest) / 86400000);
+}
+function lastTrainedLabel(partId, records) {
+  const n = daysSincePart(partId, records);
+  if (n === null) return "未記録";
+  if (n === 0) return "今日";
+  if (n === 1) return "昨日";
+  return n + "日前";
+}
+/* カレンダーで表示中の月（最初は今月） */
+let calCursor = (function () { const n = new Date(); return { y: n.getFullYear(), mo: n.getMonth() + 1 }; })();
+function renderCalendar(records) {
+  const days = {};
+  records.forEach(function (r) { const d = recordDay(r); if (d) days[d.key] = true; });
+  const y = calCursor.y, mo = calCursor.mo;
+  document.getElementById("cal-title").textContent = y + "年" + mo + "月";
+  const first = new Date(y, mo - 1, 1);
+  const lastDate = new Date(y, mo, 0).getDate();
+  let count = 0, html = "";
+  ["日","月","火","水","木","金","土"].forEach(function (w) { html += '<span class="cal-w">' + w + "</span>"; });
+  for (let i = 0; i < first.getDay(); i++) html += "<span></span>";
+  const now = new Date();
+  for (let d = 1; d <= lastDate; d++) {
+    const key = y + "/" + mo + "/" + d;
+    const trained = !!days[key];
+    if (trained) count++;
+    const isToday = now.getFullYear() === y && now.getMonth() + 1 === mo && now.getDate() === d;
+    html += '<span class="cal-d' + (trained ? " trained" : "") + (isToday ? " today" : "") + '">' + d + "</span>";
+  }
+  document.getElementById("cal-grid").innerHTML = html;
+  document.getElementById("cal-count").textContent = "この月は " + count + " 日トレーニングしました";
+}
+
 function renderHistory() {
   const records = loadRecords().slice().sort(function (a, b) { return b.id - a.id; });
   const list = document.getElementById("history-list");
   list.innerHTML = "";
   document.getElementById("history-empty").style.display = records.length ? "none" : "block";
+  renderCalendar(records);
 
+  /* 日ごとにまとめて見出し（その日の合計RP）を付ける */
+  const dayTotals = {};
   records.forEach(function (r) {
+    const d = recordDay(r);
+    const key = d ? d.key : "不明";
+    dayTotals[key] = (dayTotals[key] || 0) + r.rp;
+  });
+  let lastKey = null;
+  records.forEach(function (r) {
+    const d = recordDay(r);
+    const key = d ? d.key : "不明";
+    if (key !== lastKey) {
+      lastKey = key;
+      const head = document.createElement("li");
+      head.className = "history-day";
+      head.textContent = key + "　合計 +" + dayTotals[key].toLocaleString() + " RP";
+      list.appendChild(head);
+    }
     const ex = exerciseById(r.exerciseId);
     const exName = ex ? ex.name : r.exerciseName;
     const li = document.createElement("li");
@@ -699,4 +770,13 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
 /* 最初の表示 */
 buildSelects();
 renderHome();
+
+document.getElementById("cal-prev").addEventListener("click", function () {
+  calCursor.mo--; if (calCursor.mo < 1) { calCursor.mo = 12; calCursor.y--; }
+  renderHistory();
+});
+document.getElementById("cal-next").addEventListener("click", function () {
+  calCursor.mo++; if (calCursor.mo > 12) { calCursor.mo = 1; calCursor.y++; }
+  renderHistory();
+});
 renderHistory();

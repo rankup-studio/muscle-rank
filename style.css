@@ -205,3 +205,15 @@ button { font-family: inherit; }
   color: #14100a; font-weight: 800; text-align: center;
   border-radius: 12px; padding: 13px; margin-bottom: 12px; font-size: 17px;
 }
+
+/* 履歴カレンダー・日別見出し・チップの前回表示 */
+.cal-head{display:flex;align-items:center;justify-content:center;gap:16px;font-weight:700;margin:4px 0}
+.cal-nav{background:none;border:1px solid var(--border,#444);color:inherit;border-radius:8px;width:32px;height:32px;font-size:18px;cursor:pointer}
+.cal-count{text-align:center;margin:2px 0 8px;color:#ffd54f;font-weight:700}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;margin-bottom:14px}
+.cal-w{font-size:11px;opacity:.6}
+.cal-d{padding:6px 0;border-radius:50%;font-size:13px;opacity:.75}
+.cal-d.trained{background:#ffd54f;color:#111;font-weight:700;opacity:1}
+.cal-d.today{outline:2px solid #fff;outline-offset:-2px}
+.history-day{list-style:none;font-weight:700;color:#ffd54f;padding:12px 2px 4px;border-bottom:1px solid rgba(255,213,79,.35)}
+.chip-last{display:block;font-size:10px;opacity:.75;font-weight:400}

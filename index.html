@@ -24,6 +24,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>筋肉ランク</title>
   <meta name="description" content="筋トレの記録が部位ごとのランクになる、育成ゲーム風トレーニング記録アプリ（フェーズ1：ソロ）">
+  <!-- SNSやLINEでリンクを共有したときのプレビュー表示 -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="筋肉ランク">
+  <meta property="og:description" content="筋トレの記録が部位ごとのランクになる、育成ゲーム風トレーニング記録アプリ。登録不要、記録は端末内だけに保存されます。">
+  <meta property="og:url" content="https://rankup-studio.github.io/muscle-rank/">
+  <meta property="og:image" content="https://rankup-studio.github.io/muscle-rank/icon-512.png">
+  <meta name="twitter:card" content="summary">
   <link rel="stylesheet" href="style.css">
 
   <!-- PWA：ホーム画面に追加できるようにする設定 -->
@@ -187,6 +194,13 @@
     <main id="view-history" class="view">
       <section class="card-like">
         <h2 class="card-title">記録の履歴</h2>
+        <div class="cal-head">
+          <button id="cal-prev" class="cal-nav" type="button">‹</button>
+          <span id="cal-title"></span>
+          <button id="cal-next" class="cal-nav" type="button">›</button>
+        </div>
+        <p id="cal-count" class="cal-count"></p>
+        <div id="cal-grid" class="cal-grid"></div>
         <ul id="history-list" class="history-list"></ul>
         <p id="history-empty" class="muted">まだ記録がありません。</p>
       </section>
