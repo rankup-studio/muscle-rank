@@ -80,7 +80,8 @@
 
       <!-- 全身マップ：画像＋選択ハイライト＋透明なタップ領域 -->
       <div class="stage" id="stage">
-        <img id="body-img" src="body-front.webp" alt="全身筋肉マップ">
+        <canvas id="body-canvas" width="540" height="1080" aria-label="全身筋肉マップ"></canvas>
+        <span id="glows"></span>
         <div class="highlight" id="highlight"></div>
         <span id="zones-front"></span>
         <span id="zones-back" style="display:none"></span>

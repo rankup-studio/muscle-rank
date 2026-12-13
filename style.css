@@ -234,3 +234,7 @@ body{padding-bottom:96px}
   -webkit-mask-image:linear-gradient(to bottom,#000 88%,transparent 100%);
   mask-image:linear-gradient(to bottom,#000 88%,transparent 100%)}
 .stage img{width:100%;max-width:none;display:block}
+
+.part-glow{position:absolute;border-radius:50%;mix-blend-mode:screen;pointer-events:none;filter:blur(6px)}
+
+#body-canvas{width:100%;display:block;filter:drop-shadow(0 0 22px rgba(255,180,0,.25))}

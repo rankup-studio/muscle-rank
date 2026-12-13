@@ -212,6 +212,99 @@ function buildChips(records) {
   });
 }
 
+
+
+/* ================================================================
+   身体の塗り替え：部位ごとに色分けされた「型」の絵を読み、
+   各部位をユーザーのランク色に置き換えて描く。
+   型の色→部位：赤=胸/背中、緑=肩、青=二頭/三頭、黄=体幹、紫=脚
+   ================================================================ */
+const maskImages = {};
+function loadMask(side) {
+  if (maskImages[side]) return Promise.resolve(maskImages[side]);
+  return new Promise(function (resolve) {
+    const img = new Image();
+    img.onload = function () { maskImages[side] = img; resolve(img); };
+    img.onerror = function () {
+      /* 型が無い面は従来の絵をそのまま使う */
+      const fb = new Image();
+      fb.onload = function () { maskImages[side] = fb; resolve(fb); };
+      fb.onerror = function () { resolve(null); };
+      fb.src = side === "front" ? "body-front.webp" : "body-back.webp";
+    };
+    img.src = side === "front" ? "body-front-mask.webp" : "body-back-mask.webp";
+  });
+}
+function hexRGB(hex) {
+  return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+}
+async function drawBody() {
+  const side = currentSide;
+  const img = await loadMask(side);
+  if (!img || side !== currentSide) return;
+  const cv = document.getElementById("body-canvas");
+  const ctx = cv.getContext("2d");
+  ctx.drawImage(img, 0, 0, cv.width, cv.height);
+  if (!img.src.includes("mask")) return; /* 型が無い面は塗り替えなし */
+  const records = loadRecords();
+  const partColor = {};
+  const map = side === "front"
+    ? { red: "chest", green: "shoulder", blue: "biceps", yellow: "core", purple: "legs" }
+    : { red: "back", green: "shoulder", blue: "triceps", yellow: "core", purple: "legs" };
+  Object.keys(map).forEach(function (k) {
+    partColor[k] = hexRGB(TIER_COLORS[rankForPart(map[k], records).tier]);
+  });
+  const data = ctx.getImageData(0, 0, cv.width, cv.height);
+  const d = data.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], g = d[i + 1], b = d[i + 2];
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    if (mx < 40 || mx - mn < 35) continue;
+    let hue;
+    if (mx === r) hue = ((g - b) / (mx - mn)) % 6;
+    else if (mx === g) hue = (b - r) / (mx - mn) + 2;
+    else hue = (r - g) / (mx - mn) + 4;
+    hue *= 60; if (hue < 0) hue += 360;
+    let key = null;
+    if (hue < 18 || hue > 345) key = "red";
+    else if (hue < 70) key = "yellow";
+    else if (hue < 170) key = "green";
+    else if (hue < 265) key = "blue";
+    else key = "purple";
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    const f = Math.min(1.6, lum * 2.2);
+    const tc = partColor[key];
+    d[i] = Math.min(255, tc[0] * f);
+    d[i + 1] = Math.min(255, tc[1] * f);
+    d[i + 2] = Math.min(255, tc[2] * f);
+  }
+  ctx.putImageData(data, 0, 0);
+}
+
+/* 部位ごとの常時発光：ランク色の光を絵の上に重ねて、
+   得意・苦手な部位が一目で分かるようにする */
+const TIER_GLOW = { none: 0, bronze: 0.38, silver: 0.45, gold: 0.55, platinum: 0.6, diamond: 0.68, master: 0.8 };
+function buildGlows(records) {
+  const box = document.getElementById("glows");
+  box.innerHTML = "";
+  MAP_SIDE_PARTS[currentSide].forEach(function (key) {
+    const p = (MAP_POSITIONS[key] || {})[currentSide];
+    if (!p) return;
+    const info = rankForPart(key, records || loadRecords());
+    const op = TIER_GLOW[info.tier] || 0;
+    if (!op) return; /* 未記録は光らない＝苦手が分かる */
+    const d = document.createElement("div");
+    d.className = "part-glow";
+    d.style.left = p[0] + "%";
+    d.style.top = (p[1] * 1.25) + "%";
+    d.style.width = p[2] + "%";
+    d.style.height = (p[3] * 1.25) + "%";
+    d.style.background = "radial-gradient(ellipse at center, " + TIER_COLORS[info.tier] + " 0%, transparent 70%)";
+    d.style.opacity = op;
+    box.appendChild(d);
+  });
+}
+
 /* ハイライト（ランク色の光る輪）を選択中の部位・今の面に合わせて出す */
 function showHighlight(records) {
   const hl = document.getElementById("highlight");
@@ -256,6 +349,7 @@ function renderHome() {
   renderPraise(records);
   buildChips(records);
   buildZones();
+  drawBody();
 
   // 全部位のランク一覧
   const list = document.getElementById("rank-list");
@@ -291,8 +385,7 @@ function setSide(side) {
   stage.classList.add("flipping");
   setTimeout(function () {
     currentSide = side;
-    document.getElementById("body-img").src =
-      side === "front" ? "body-front.webp" : "body-back.webp";
+    drawBody();
     document.getElementById("tab-front").classList.toggle("active", side === "front");
     document.getElementById("tab-back").classList.toggle("active", side === "back");
     buildZones();

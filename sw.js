@@ -11,7 +11,7 @@
 
 "use strict";
 
-var CACHE_NAME = "muscle-rank-v8";
+var CACHE_NAME = "muscle-rank-v10";
 
 /* キャッシュするファイル一覧（このフォルダのアプリ一式） */
 var CACHE_FILES = [
@@ -23,6 +23,7 @@ var CACHE_FILES = [
   "./manifest.json",
   "./body-front.webp",
   "./body-back.webp",
+  "./body-front-mask.webp",
   "./icon-192.png",
   "./icon-512.png",
   "./apple-touch-icon.png",
