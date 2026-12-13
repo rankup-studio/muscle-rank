@@ -11,7 +11,7 @@
 
 "use strict";
 
-var CACHE_NAME = "muscle-rank-v6";
+var CACHE_NAME = "muscle-rank-v7";
 
 /* キャッシュするファイル一覧（このフォルダのアプリ一式） */
 var CACHE_FILES = [

@@ -1003,4 +1003,10 @@ document.getElementById("btn-share").addEventListener("click", async function ()
   }, "image/png");
 });
 
+
+/* ホーム上部の大きな記録ボタン */
+document.getElementById("btn-record-top").addEventListener("click", function () {
+  showView("record");
+});
+
 renderHistory();

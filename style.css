@@ -88,7 +88,7 @@ body {
 /* --- 全身マップ --- */
 .stage { position: relative; text-align: center; transition: transform 0.3s ease; }
 .stage.flipping { transform: scaleX(0.06); }
-.stage img { width: 78%; max-width: 300px; filter: drop-shadow(0 0 22px rgba(255, 180, 0, 0.25)); }
+.stage img { width: 62%; max-width: 230px; filter: drop-shadow(0 0 22px rgba(255, 180, 0, 0.25)); }
 .zone { position: absolute; border: none; background: transparent; cursor: pointer; border-radius: 50%; z-index: 3; padding: 0; }
 /* 選択中ハイライト：選んだ部位の場所で光る輪（色は app.js がランク色に変えます） */
 .highlight {
@@ -222,3 +222,9 @@ button { font-family: inherit; }
 .backup-btn{display:inline-block;margin:6px 4px;padding:10px 22px;border:1px solid #ffd54f;color:#ffd54f;background:none;border-radius:999px;font-size:14px;cursor:pointer}
 
 .share-btn{margin-top:8px;padding:12px 28px;border:none;border-radius:999px;background:#ffd23f;color:#111;font-weight:700;font-size:15px;cursor:pointer}
+
+/* UX改善：タブを画面下に固定（親指で届く）、大きな記録ボタン */
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:50;margin:0;padding:10px 10px calc(10px + env(safe-area-inset-bottom));background:rgba(16,18,24,.96);border-top:1px solid rgba(255,213,79,.35)}
+.tab{flex:1;padding:12px 0;font-size:15px}
+body{padding-bottom:96px}
+.big-record-btn{display:block;width:100%;margin:10px 0 14px;padding:16px;border:none;border-radius:14px;background:#ffd23f;color:#111;font-weight:700;font-size:17px;cursor:pointer}
