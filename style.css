@@ -217,3 +217,6 @@ button { font-family: inherit; }
 .cal-d.today{outline:2px solid #fff;outline-offset:-2px}
 .history-day{list-style:none;font-weight:700;color:#ffd54f;padding:12px 2px 4px;border-bottom:1px solid rgba(255,213,79,.35)}
 .chip-last{display:block;font-size:10px;opacity:.75;font-weight:400}
+
+.backup-box{margin-top:18px;padding-top:14px;border-top:1px solid rgba(255,255,255,.15);text-align:center}
+.backup-btn{display:inline-block;margin:6px 4px;padding:10px 22px;border:1px solid #ffd54f;color:#ffd54f;background:none;border-radius:999px;font-size:14px;cursor:pointer}

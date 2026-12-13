@@ -779,4 +779,63 @@ document.getElementById("cal-next").addEventListener("click", function () {
   calCursor.mo++; if (calCursor.mo > 12) { calCursor.mo = 1; calCursor.y++; }
   renderHistory();
 });
+
+/* ================================================================
+   バックアップ（書き出し・読み込み）
+   記録とカスタム種目をJSONファイルにして保存／復元します。
+   サーバーは使わないので費用はかかりません。
+   ================================================================ */
+document.getElementById("backup-export").addEventListener("click", async function () {
+  const data = {
+    app: "muscle-rank",
+    exportedAt: new Date().toISOString(),
+    records: loadRecords(),
+    customExercises: loadCustomExercises()
+  };
+  const text = JSON.stringify(data, null, 2);
+  const name = "muscle-rank-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+  const file = new File([text], name, { type: "application/json" });
+  const msg = document.getElementById("backup-msg");
+  /* iPhoneでは共有シートから「ファイルに保存」が一番確実 */
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: "筋肉ランク バックアップ" });
+      msg.textContent = "書き出しました。ファイルアプリやiCloudに保存してください。";
+      return;
+    } catch (e) { if (e.name === "AbortError") return; }
+  }
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url; a.download = name; a.click();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  msg.textContent = "書き出しました。";
+});
+document.getElementById("backup-import").addEventListener("change", function (ev) {
+  const f = ev.target.files[0];
+  const msg = document.getElementById("backup-msg");
+  if (!f) return;
+  f.text().then(function (text) {
+    let data;
+    try { data = JSON.parse(text); } catch (e) { msg.textContent = "読み込めませんでした。バックアップファイルを選んでください。"; return; }
+    if (!data || !Array.isArray(data.records)) { msg.textContent = "筋肉ランクのバックアップファイルではないようです。"; return; }
+    /* 既存の記録は消さず、idが重ならないものだけ足す（安全側） */
+    const current = loadRecords();
+    const ids = {};
+    current.forEach(function (r) { ids[r.id] = true; });
+    let added = 0;
+    data.records.forEach(function (r) { if (!ids[r.id]) { current.push(r); added++; } });
+    saveRecords(current);
+    if (Array.isArray(data.customExercises)) {
+      const cur = loadCustomExercises();
+      const cids = {};
+      cur.forEach(function (x) { cids[x.id] = true; });
+      data.customExercises.forEach(function (x) { if (!cids[x.id]) cur.push(x); });
+      saveCustomExercises(cur);
+    }
+    msg.textContent = added + "件の記録を読み込みました。";
+    renderHistory(); renderHome();
+  });
+  ev.target.value = "";
+});
+
 renderHistory();

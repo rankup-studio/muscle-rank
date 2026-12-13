@@ -203,6 +203,13 @@
         <div id="cal-grid" class="cal-grid"></div>
         <ul id="history-list" class="history-list"></ul>
         <p id="history-empty" class="muted">まだ記録がありません。</p>
+        <div class="backup-box">
+          <p class="muted">記録のバックアップ（ファイルに書き出して保存できます）</p>
+          <button id="backup-export" class="backup-btn" type="button">書き出す</button>
+          <label class="backup-btn" for="backup-import">読み込む</label>
+          <input id="backup-import" type="file" accept=".json,application/json" hidden>
+          <p id="backup-msg" class="muted"></p>
+        </div>
       </section>
     </main>
 
