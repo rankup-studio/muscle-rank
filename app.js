@@ -175,9 +175,9 @@ function buildZones() {
       b.className = "zone";
       b.type = "button";
       b.style.left = p[0] + "%";
-      b.style.top = p[1] + "%";
+      b.style.top = (p[1] * 1.25) + "%"; /* 下部クロップ分を補正 */
       b.style.width = p[2] + "%";
-      b.style.height = p[3] + "%";
+      b.style.height = (p[3] * 1.25) + "%";
       b.setAttribute("aria-label", partName(key));
       b.addEventListener("click", function () { selectPart(key); });
       box.appendChild(b);
@@ -220,9 +220,9 @@ function showHighlight(records) {
   if (!p) { hl.style.display = "none"; return; }
   const info = rankForPart(selectedPart, records || loadRecords());
   hl.style.left = p[0] + "%";
-  hl.style.top = p[1] + "%";
+  hl.style.top = (p[1] * 1.25) + "%";
   hl.style.width = p[2] + "%";
-  hl.style.height = p[3] + "%";
+  hl.style.height = (p[3] * 1.25) + "%";
   hl.style.setProperty("--hl", TIER_COLORS[info.tier]);
   hl.style.display = "block";
 }

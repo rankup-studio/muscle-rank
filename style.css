@@ -228,3 +228,9 @@ button { font-family: inherit; }
 .tab{flex:1;padding:12px 0;font-size:15px}
 body{padding-bottom:96px}
 .big-record-btn{display:block;width:100%;margin:10px 0 14px;padding:16px;border:none;border-radius:14px;background:#ffd23f;color:#111;font-weight:700;font-size:17px;cursor:pointer}
+
+/* 全身図：膝下をフェードアウトしてクロップ（上部80%だけ表示） */
+.stage{width:min(62%,230px);margin:0 auto;aspect-ratio:540/864;overflow:hidden;
+  -webkit-mask-image:linear-gradient(to bottom,#000 88%,transparent 100%);
+  mask-image:linear-gradient(to bottom,#000 88%,transparent 100%)}
+.stage img{width:100%;max-width:none;display:block}
