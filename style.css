@@ -220,3 +220,5 @@ button { font-family: inherit; }
 
 .backup-box{margin-top:18px;padding-top:14px;border-top:1px solid rgba(255,255,255,.15);text-align:center}
 .backup-btn{display:inline-block;margin:6px 4px;padding:10px 22px;border:1px solid #ffd54f;color:#ffd54f;background:none;border-radius:999px;font-size:14px;cursor:pointer}
+
+.share-btn{margin-top:8px;padding:12px 28px;border:none;border-radius:999px;background:#ffd23f;color:#111;font-weight:700;font-size:15px;cursor:pointer}

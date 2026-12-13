@@ -197,7 +197,7 @@ function buildChips(records) {
     b.className = "chip" + (part.id === selectedPart ? " selected" : "");
     b.type = "button";
     b.dataset.part = part.id;
-    b.innerHTML = part.name + " <b>" + info.name + "</b><small class=\"chip-last\">" + lastTrainedLabel(part.id, records) + "</small>";
+    b.innerHTML = part.name + " <b style=\"color:" + TIER_COLORS[info.tier] + "\">" + info.name + "</b><small class=\"chip-last\">" + lastTrainedLabel(part.id, records) + "</small>";
     b.addEventListener("click", function () {
       /* 今の面に無い部位（背中など）を選んだら、見える面へ自動で回す */
       const pos = MAP_POSITIONS[part.id] || {};
@@ -934,6 +934,73 @@ document.getElementById("csv-import").addEventListener("change", function (ev) {
     renderHistory(); renderHome(); buildSelects();
   });
   ev.target.value = "";
+});
+
+
+/* ================================================================
+   シェアカード：全身図＋7部位のランクを1枚の画像にして共有する
+   ================================================================ */
+document.getElementById("btn-share").addEventListener("click", async function () {
+  const records = loadRecords();
+  const W = 1080, H = 1350;
+  const cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext("2d");
+  /* 背景 */
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, "#14161c"); bg.addColorStop(1, "#1d1a12");
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = "#ffd23f"; ctx.lineWidth = 6;
+  ctx.strokeRect(24, 24, W - 48, H - 48);
+  /* タイトル */
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ffd23f";
+  ctx.font = "bold 84px sans-serif";
+  ctx.fillText("筋肉ランク", W / 2, 140);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "36px sans-serif";
+  const totalRP = records.reduce(function (s, r) { return s + r.rp; }, 0);
+  ctx.fillText("累計 " + totalRP.toLocaleString() + " RP", W / 2, 200);
+  /* 全身図 */
+  const img = new Image();
+  img.src = "body-front.webp";
+  await new Promise(function (res) { img.onload = res; img.onerror = res; });
+  if (img.width) {
+    const ih = 620, iw = ih * img.width / img.height;
+    ctx.drawImage(img, (W - iw) / 2, 230, iw, ih);
+  }
+  /* 7部位のランク（2列） */
+  ctx.font = "bold 44px sans-serif";
+  PARTS.forEach(function (part, i) {
+    const info = rankForPart(part.id, records);
+    const col = i % 2, row = Math.floor(i / 2);
+    const x = col === 0 ? 120 : W / 2 + 60;
+    const y = 950 + row * 78;
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(part.name, x, y);
+    ctx.fillStyle = TIER_COLORS[info.tier];
+    ctx.fillText(info.name, x + 110, y);
+  });
+  /* フッター */
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#cccccc";
+  ctx.font = "32px sans-serif";
+  ctx.fillText("rankup-studio.github.io/muscle-rank", W / 2, H - 60);
+  /* 共有 or ダウンロード */
+  cv.toBlob(async function (blob) {
+    const file = new File([blob], "muscle-rank-card.png", { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: "筋肉ランク", text: "私の筋肉ランク！ #筋肉ランク" });
+        return;
+      } catch (e) { if (e.name === "AbortError") return; }
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = "muscle-rank-card.png"; a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }, "image/png");
 });
 
 renderHistory();
