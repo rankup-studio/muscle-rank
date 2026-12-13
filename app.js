@@ -93,17 +93,78 @@ function calcRP(exercise, weight, reps, sets, recordsBefore) {
    ある部位の「累計RP」から現在のランクを決めます。
    加速モード中は閾値を CONFIG.ACCEL_DIVISOR で割ります（data.js参照）。
    ================================================================ */
+
+/* ================================================================
+   シーズン制：4週間（28日）でランクと身体の色をリセット。
+   過去シーズンの到達ランクは履歴として見返せる。
+   ================================================================ */
+const SEASON_ANCHOR = new Date(2025, 0, 6).getTime(); /* 起点（月曜） */
+const SEASON_MS = 28 * 86400000;
+function seasonIndexOf(date) {
+  return Math.floor((date.getTime() - SEASON_ANCHOR) / SEASON_MS);
+}
+function currentSeason() {
+  const now = new Date();
+  const idx = seasonIndexOf(new Date(now.getFullYear(), now.getMonth(), now.getDate()));
+  const start = new Date(SEASON_ANCHOR + idx * SEASON_MS);
+  const end = new Date(SEASON_ANCHOR + (idx + 1) * SEASON_MS);
+  const daysLeft = Math.ceil((end - now) / 86400000);
+  return { idx: idx, start: start, end: end, daysLeft: daysLeft };
+}
+function recordSeason(r) {
+  const d = recordDay(r);
+  if (!d) return -1;
+  return seasonIndexOf(new Date(d.y, d.mo - 1, d.d));
+}
+/* 指定シーズン・部位のランク（履歴表示用） */
+function rankInSeason(partId, records, seasonIdx) {
+  const rs = records.filter(function (r) { return r.part === partId && recordSeason(r) === seasonIdx; });
+  if (!rs.length) return { index: -1, name: "未記録", tier: "none" };
+  const total = rs.reduce(function (s, r) { return s + r.rp; }, 0);
+  let index = 0;
+  RANKS.forEach(function (rank, i) { if (total >= thresholdOf(rank)) index = i; });
+  return { index: index, name: RANKS[index].name, tier: RANKS[index].tier };
+}
+function renderSeason(records) {
+  const cur = currentSeason();
+  const fmt = function (d) { return (d.getMonth() + 1) + "/" + d.getDate(); };
+  document.getElementById("season-now").textContent =
+    "現在のシーズン（" + fmt(cur.start) + "〜" + fmt(new Date(cur.end - 86400000)) + "）残り " + cur.daysLeft + " 日";
+  const fill = function (elId, picker) {
+    const el = document.getElementById(elId);
+    el.innerHTML = "";
+    PARTS.forEach(function (part) {
+      const info = picker(part.id);
+      const li = document.createElement("li");
+      li.innerHTML = "<span>" + part.name + '</span><b style="color:' + TIER_COLORS[info.tier] + '">' + info.name + "</b>";
+      el.appendChild(li);
+    });
+  };
+  fill("season-prev", function (pid) { return rankInSeason(pid, records, cur.idx - 1); });
+  fill("season-best", function (pid) {
+    let best = { index: -1, name: "未記録", tier: "none" };
+    const seasons = {};
+    records.forEach(function (r) { seasons[recordSeason(r)] = true; });
+    Object.keys(seasons).forEach(function (s) {
+      const info = rankInSeason(pid, records, +s);
+      if (info.index > best.index) best = info;
+    });
+    return best;
+  });
+}
+
 function thresholdOf(rank) {
   return CONFIG.ACCEL_MODE ? Math.floor(rank.min / CONFIG.ACCEL_DIVISOR) : rank.min;
 }
 function partTotalRP(partId, records) {
+  const cur = currentSeason().idx;
   return records
-    .filter(function (r) { return r.part === partId; })
+    .filter(function (r) { return r.part === partId && recordSeason(r) === cur; })
     .reduce(function (sum, r) { return sum + r.rp; }, 0);
 }
 function rankForPart(partId, records) {
   const total = partTotalRP(partId, records);
-  const hasRecord = records.some(function (r) { return r.part === partId; });
+  const hasRecord = records.some(function (r) { return r.part === partId && recordSeason(r) === currentSeason().idx; });
 
   if (!hasRecord) {
     // 記録が1件もない部位は「未記録」としてグレー表示
@@ -350,6 +411,7 @@ function renderHome() {
   buildChips(records);
   buildZones();
   drawBody();
+  renderSeason(records);
 
   // 全部位のランク一覧
   const list = document.getElementById("rank-list");

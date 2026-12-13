@@ -238,3 +238,9 @@ body{padding-bottom:96px}
 .part-glow{position:absolute;border-radius:50%;mix-blend-mode:screen;pointer-events:none;filter:blur(6px)}
 
 #body-canvas{width:100%;display:block;filter:drop-shadow(0 0 22px rgba(255,180,0,.25))}
+
+.season-now{color:#ffd54f;font-weight:700;text-align:center}
+.season-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.season-cols h3{font-size:13px;opacity:.8;margin:8px 0 4px;text-align:center}
+.season-list{list-style:none;padding:0;margin:0;font-size:13px}
+.season-list li{display:flex;justify-content:space-between;padding:3px 6px;border-bottom:1px solid rgba(255,255,255,.08)}
