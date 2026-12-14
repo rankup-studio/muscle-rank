@@ -1236,6 +1236,7 @@ document.getElementById("btn-add-set").addEventListener("click", function () {
    今日のトレーニング（カード式記録）
    ＋ボタン → 部位グループの種目選択 → カードにセットを足していく
    ================================================================ */
+const draftExercises = [];
 function selectedDateKey() {
   const v = document.getElementById("input-date").value;
   if (!v) { const n = new Date(); return n.getFullYear() + "/" + (n.getMonth() + 1) + "/" + n.getDate(); }
@@ -1321,6 +1322,43 @@ function renderToday() {
     });
     list.appendChild(card);
   });
+  draftExercises.forEach(function (exId) {
+    if (todays.some(function (r) { return r.exerciseId === exId; })) return;
+    const ex = exerciseById(exId);
+    if (!ex) return;
+    const prev = records.filter(function (r) { return r.exerciseId === exId; })
+      .sort(function (x, y) { return y.id - x.id; })[0];
+    const prevLast = prev && prev.setsDetail && prev.setsDetail.length
+      ? prev.setsDetail[prev.setsDetail.length - 1]
+      : { weight: prev ? prev.weight : "", reps: prev ? prev.reps : "" };
+    const card = document.createElement("div");
+    card.className = "today-card draft";
+    card.innerHTML = '<div class="today-head"><span>' + ex.name + '</span><span class="muted">未記録</span></div>' +
+      '<div class="today-add">' +
+      '<input class="ta-weight" type="number" inputmode="decimal" step="0.5" placeholder="kg" value="' + (prevLast.weight || "") + '">' +
+      '<input class="ta-reps" type="number" inputmode="numeric" placeholder="回" value="' + (prevLast.reps || "") + '">' +
+      '<button type="button" class="ta-btn">＋セット</button></div>';
+    card.querySelector(".ta-btn").addEventListener("click", function () {
+      const w = parseFloat(card.querySelector(".ta-weight").value) || 0;
+      const reps = parseInt(card.querySelector(".ta-reps").value, 10) || 0;
+      if (reps <= 0) return;
+      const all = loadRecords();
+      const rec = {
+        id: Date.now(), date: key + " 12:00", exerciseId: ex.id, exerciseName: ex.name,
+        part: ex.part, weight: 0, reps: 0, sets: 1, setsDetail: [{ weight: w, reps: reps }],
+        volume: 0, rp: 0, isPB: false
+      };
+      all.push(rec);
+      recalcRecord(rec, all);
+      saveRecords(all);
+      const di = draftExercises.indexOf(exId);
+      if (di >= 0) draftExercises.splice(di, 1);
+      renderToday(); renderHome();
+    });
+    list.appendChild(card);
+  });
+  document.getElementById("today-empty").style.display =
+    (todays.length || draftExercises.length) ? "none" : "block";
 }
 function openPicker() {
   const records = loadRecords();
@@ -1350,36 +1388,23 @@ function openPicker() {
     addGroup(part.name, getAllExercises().filter(function (e) { return e.part === part.id; }));
   });
   document.getElementById("picker").classList.remove("hidden");
+  document.body.style.overflow = "hidden";
 }
 function pickExercise(ex) {
   document.getElementById("picker").classList.add("hidden");
-  const key = selectedDateKey();
-  const all = loadRecords();
-  const exists = all.some(function (r) {
-    const d = recordDay(r);
-    return d && d.key === key && r.exerciseId === ex.id;
-  });
-  if (!exists) {
-    /* 前回の内容を初期セットとして入れる（無ければ空の1セット） */
-    const prev = all.filter(function (r) { return r.exerciseId === ex.id; })
-      .sort(function (x, y) { return y.id - x.id; })[0];
-    const rows = prev && prev.setsDetail && prev.setsDetail.length
-      ? prev.setsDetail.map(function (s) { return { weight: s.weight, reps: s.reps }; })
-      : [{ weight: prev ? prev.weight : 0, reps: prev ? prev.reps : 10 }];
-    const rec = {
-      id: Date.now(), date: key + " 12:00", exerciseId: ex.id, exerciseName: ex.name,
-      part: ex.part, weight: 0, reps: 0, sets: rows.length, setsDetail: rows,
-      volume: 0, rp: 0, isPB: false
-    };
-    all.push(rec);
-    recalcRecord(rec, all);
-    saveRecords(all);
-  }
-  renderToday(); renderHome();
+  document.body.style.overflow = "";
+  if (!draftExercises.includes(ex.id)) draftExercises.push(ex.id);
+  renderToday();
 }
 document.getElementById("fab-add").addEventListener("click", openPicker);
 document.getElementById("picker-close").addEventListener("click", function () {
   document.getElementById("picker").classList.add("hidden");
+  document.body.style.overflow = "";
+});
+document.getElementById("btn-finish").addEventListener("click", function () {
+  draftExercises.length = 0;
+  renderHome();
+  showView("home");
 });
 document.getElementById("input-date").addEventListener("change", renderToday);
 

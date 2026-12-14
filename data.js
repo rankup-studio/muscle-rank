@@ -154,6 +154,7 @@ const INITIAL_EXERCISES = [
   { id: "upright-row", name: "アップライトロー", part: "shoulder", type: "weight" },
   { id: "face-pull", name: "フェイスプル", part: "shoulder", type: "weight" },
   // 二頭
+  { id: "biceps-curl", name: "バイセップカール", part: "biceps", type: "weight" },
   { id: "barbell-curl", name: "バーベルカール", part: "biceps", type: "weight" },
   { id: "ez-curl", name: "EZバーカール", part: "biceps", type: "weight" },
   { id: "dumbbell-curl", name: "ダンベルカール", part: "biceps", type: "weight" },
