@@ -70,9 +70,9 @@ const PARTS = [
    色を変えたいときはここのカラーコードだけ変えればOKです。
    none は「まだ記録がない部位」の色です。 */
 const TIER_COLORS = {
-  none:     "#6b7280", // グレー（未記録）
+  none:     "#3a3f47", // グレー（未記録）
   bronze:   "#b87333", // 銅色
-  silver:   "#c9ced6", // 銀色
+  silver:   "#eef2f8", // 銀色
   gold:     "#ffd23f", // 金色
   platinum: "#a5e8e0", // 淡い水色
   diamond:  "#38bdf8", // 青系（水色〜青）

@@ -984,7 +984,7 @@ document.getElementById("btn-add-exercise").addEventListener("click", addCustomE
 /* PWA：Service Worker（単純なキャッシュのみ）を登録する。
    file:// で開いた場合など、使えない環境では何もしません。 */
 if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
-  navigator.serviceWorker.register("sw.js").catch(function () { /* 登録できなくてもアプリは動きます */ });
+  navigator.serviceWorker.register("sw.js").catch(function () {});
 }
 
 /* 最初の表示 */
@@ -1175,13 +1175,13 @@ document.getElementById("btn-share").addEventListener("click", async function ()
   ctx.font = "36px sans-serif";
   const totalRP = records.reduce(function (s, r) { return s + r.rp; }, 0);
   ctx.fillText("累計 " + totalRP.toLocaleString() + " RP", W / 2, 200);
-  /* 全身図 */
-  const img = new Image();
-  img.src = "body-front.webp";
-  await new Promise(function (res) { img.onload = res; img.onerror = res; });
-  if (img.width) {
-    const ih = 620, iw = ih * img.width / img.height;
-    ctx.drawImage(img, (W - iw) / 2, 230, iw, ih);
+  /* 全身図：ホームの塗り替え済み身体（前面）をそのまま使う */
+  if (currentSide !== "front") { currentSide = "front"; }
+  await drawBody();
+  const bodyCv = document.getElementById("body-canvas");
+  if (bodyCv && bodyCv.width) {
+    const ih = 620, iw = ih * bodyCv.width / bodyCv.height;
+    ctx.drawImage(bodyCv, (W - iw) / 2, 230, iw, ih);
   }
   /* 7部位のランク（2列） */
   ctx.font = "bold 44px sans-serif";
