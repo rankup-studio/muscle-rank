@@ -725,6 +725,7 @@ function showView(viewName) {
   if (viewName === "roadmap") renderRoadmap();
   if (viewName === "titles") renderTitles();
   if (viewName === "history") renderHistory();
+  if (viewName === "record") renderToday();
 }
 
 /* ================================================================
@@ -1225,4 +1226,149 @@ document.getElementById("btn-add-set").addEventListener("click", function () {
   updateLiveRP();
 });
 
+
+/* ================================================================
+   今日のトレーニング（カード式記録）
+   ＋ボタン → 部位グループの種目選択 → カードにセットを足していく
+   ================================================================ */
+function selectedDateKey() {
+  const v = document.getElementById("input-date").value;
+  if (!v) { const n = new Date(); return n.getFullYear() + "/" + (n.getMonth() + 1) + "/" + n.getDate(); }
+  const p = v.split("-");
+  return (+p[0]) + "/" + (+p[1]) + "/" + (+p[2]);
+}
+function recalcRecord(r, allRecords) {
+  const ex = exerciseById(r.exerciseId) || { id: r.exerciseId, name: r.exerciseName, part: r.part, type: "weight" };
+  const rows = r.setsDetail && r.setsDetail.length ? r.setsDetail : [{ weight: r.weight, reps: r.reps }];
+  let rp = 0, vol = 0, pb = false;
+  rows.forEach(function (s) {
+    const res = calcRP(ex, s.weight, s.reps, 1, allRecords.filter(function (x) { return x.id !== r.id; }));
+    rp += res.rp; vol += res.volume; if (res.isPB) pb = true;
+  });
+  r.rp = rp; r.volume = vol; r.isPB = pb;
+  r.sets = rows.length;
+  r.weight = Math.max.apply(null, rows.map(function (s) { return s.weight; }));
+  r.reps = rows.reduce(function (s, x) { return s + x.reps; }, 0);
+}
+function renderToday() {
+  const key = selectedDateKey();
+  const records = loadRecords();
+  const todays = records.filter(function (r) {
+    const d = recordDay(r); return d && d.key === key;
+  }).sort(function (x, y) { return x.id - y.id; });
+  const list = document.getElementById("today-list");
+  list.innerHTML = "";
+  document.getElementById("today-empty").style.display = todays.length ? "none" : "block";
+  const totalRP = todays.reduce(function (s, r) { return s + r.rp; }, 0);
+  document.getElementById("today-summary").textContent =
+    todays.length ? todays.length + "種目 ／ 合計 +" + totalRP.toLocaleString() + " RP" : "";
+  todays.forEach(function (r) {
+    const ex = exerciseById(r.exerciseId);
+    const rows = r.setsDetail && r.setsDetail.length ? r.setsDetail : [{ weight: r.weight, reps: r.reps }];
+    const card = document.createElement("div");
+    card.className = "today-card";
+    let html = '<div class="today-head"><span>' + r.exerciseName + '</span><span class="today-rp">+' + r.rp.toLocaleString() + ' RP</span></div>';
+    rows.forEach(function (s, i) {
+      html += '<div class="today-set"><span>' + (i + 1) + '</span><b>' +
+        ((ex && ex.type === "time") ? s.reps + "秒" : s.weight + "kg × " + s.reps + "回") +
+        '</b><button type="button" class="set-del" data-i="' + i + '">✕</button></div>';
+    });
+    const last = rows[rows.length - 1];
+    html += '<div class="today-add">' +
+      '<input class="ta-weight" type="number" inputmode="decimal" step="0.5" placeholder="kg" value="' + (last.weight || "") + '">' +
+      '<input class="ta-reps" type="number" inputmode="numeric" placeholder="回" value="' + (last.reps || "") + '">' +
+      '<button type="button" class="ta-btn">＋セット</button></div>';
+    card.innerHTML = html;
+    card.querySelector(".ta-btn").addEventListener("click", function () {
+      const w = parseFloat(card.querySelector(".ta-weight").value) || 0;
+      const reps = parseInt(card.querySelector(".ta-reps").value, 10) || 0;
+      if (reps <= 0) return;
+      const all = loadRecords();
+      const rec = all.find(function (x) { return x.id === r.id; });
+      if (!rec.setsDetail) rec.setsDetail = rows.slice();
+      rec.setsDetail.push({ weight: w, reps: reps });
+      recalcRecord(rec, all);
+      saveRecords(all);
+      renderToday(); renderHome();
+    });
+    card.querySelectorAll(".set-del").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const all = loadRecords();
+        const rec = all.find(function (x) { return x.id === r.id; });
+        if (!rec.setsDetail) rec.setsDetail = rows.slice();
+        rec.setsDetail.splice(+btn.dataset.i, 1);
+        if (!rec.setsDetail.length) {
+          saveRecords(all.filter(function (x) { return x.id !== r.id; }));
+        } else {
+          recalcRecord(rec, all);
+          saveRecords(all);
+        }
+        renderToday(); renderHome();
+      });
+    });
+    list.appendChild(card);
+  });
+}
+function openPicker() {
+  const records = loadRecords();
+  const recentIds = [];
+  records.slice().sort(function (x, y) { return y.id - x.id; }).forEach(function (r) {
+    if (!recentIds.includes(r.exerciseId) && recentIds.length < 5) recentIds.push(r.exerciseId);
+  });
+  const box = document.getElementById("picker-list");
+  box.innerHTML = "";
+  const addGroup = function (title, exercises) {
+    if (!exercises.length) return;
+    const head = document.createElement("div");
+    head.className = "picker-group";
+    head.textContent = title;
+    box.appendChild(head);
+    exercises.forEach(function (ex) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "picker-item";
+      b.textContent = ex.name;
+      b.addEventListener("click", function () { pickExercise(ex); });
+      box.appendChild(b);
+    });
+  };
+  addGroup("最近やった種目", recentIds.map(exerciseById).filter(Boolean));
+  PARTS.forEach(function (part) {
+    addGroup(part.name, getAllExercises().filter(function (e) { return e.part === part.id; }));
+  });
+  document.getElementById("picker").classList.remove("hidden");
+}
+function pickExercise(ex) {
+  document.getElementById("picker").classList.add("hidden");
+  const key = selectedDateKey();
+  const all = loadRecords();
+  const exists = all.some(function (r) {
+    const d = recordDay(r);
+    return d && d.key === key && r.exerciseId === ex.id;
+  });
+  if (!exists) {
+    /* 前回の内容を初期セットとして入れる（無ければ空の1セット） */
+    const prev = all.filter(function (r) { return r.exerciseId === ex.id; })
+      .sort(function (x, y) { return y.id - x.id; })[0];
+    const rows = prev && prev.setsDetail && prev.setsDetail.length
+      ? prev.setsDetail.map(function (s) { return { weight: s.weight, reps: s.reps }; })
+      : [{ weight: prev ? prev.weight : 0, reps: prev ? prev.reps : 10 }];
+    const rec = {
+      id: Date.now(), date: key + " 12:00", exerciseId: ex.id, exerciseName: ex.name,
+      part: ex.part, weight: 0, reps: 0, sets: rows.length, setsDetail: rows,
+      volume: 0, rp: 0, isPB: false
+    };
+    all.push(rec);
+    recalcRecord(rec, all);
+    saveRecords(all);
+  }
+  renderToday(); renderHome();
+}
+document.getElementById("fab-add").addEventListener("click", openPicker);
+document.getElementById("picker-close").addEventListener("click", function () {
+  document.getElementById("picker").classList.add("hidden");
+});
+document.getElementById("input-date").addEventListener("change", renderToday);
+
+renderToday();
 renderHistory();

@@ -123,41 +123,37 @@
          ================================================== -->
     <main id="view-record" class="view">
       <section class="card-like">
-        <h2 class="card-title">トレーニングを記録</h2>
-
-        <label>日付<span class="muted">※過去の記録も入れられます（紙や他アプリからの移行用）</span>
+        <h2 class="card-title">今日のトレーニング</h2>
+        <label>日付<span class="muted">※過去の記録も入れられます</span>
           <input id="input-date" type="date">
         </label>
-
-        <label>部位で絞り込み
-          <select id="input-part-filter"></select>
-        </label>
-
-        <label>種目
-          <select id="input-exercise"></select>
-        </label>
-        <p id="exercise-type-note" class="muted"></p>
-
-        <button id="btn-copy-prev" type="button">前回の内容をコピー</button>
-        <p id="copy-note" class="muted"></p>
-
-        <label>重量（kg）<span class="muted">※自重系は空欄OK（体重で計算）／時間系は使いません</span>
-          <input id="input-weight" type="number" inputmode="decimal" min="0" step="0.5" placeholder="例：60">
-        </label>
-
-        <label id="label-reps">回数
-          <input id="input-reps" type="number" inputmode="numeric" min="0" step="1" placeholder="例：8">
-        </label>
-
-        <div id="extra-sets"></div>
-        <button id="btn-add-set" type="button">＋ セットを追加（60kg×3回→60kg×5回 のような記録用）</button>
-
-        <!-- 記録中ライブRP：入力した内容で得られるRPをその場で表示（app.js が計算） -->
-        <p id="live-rp" class="live-rp">入力すると、獲得できるRPがここに出ます。</p>
-
-        <button id="btn-save" class="record-btn" type="button">保存する</button>
-        <p id="save-note" class="muted"></p>
+        <p id="today-summary" class="season-now"></p>
+        <div id="today-list"></div>
+        <p id="today-empty" class="muted">まだ記録がありません。右下の＋から種目を選んでください。</p>
       </section>
+      <button id="fab-add" type="button" aria-label="種目を追加">＋</button>
+      <div id="picker" class="picker hidden">
+        <div class="picker-head">
+          <span>種目を選ぶ</span>
+          <button id="picker-close" type="button">閉じる</button>
+        </div>
+        <div id="picker-list"></div>
+      </div>
+      <!-- 旧フォーム部品（互換のため非表示で保持） -->
+      <div style="display:none">
+        <select id="input-part-filter"></select>
+        <select id="input-exercise"></select>
+        <p id="exercise-type-note"></p>
+        <button id="btn-copy-prev" type="button"></button>
+        <p id="copy-note"></p>
+        <input id="input-weight" type="number">
+        <label id="label-reps">回数<input id="input-reps" type="number"></label>
+        <div id="extra-sets"></div>
+        <button id="btn-add-set" type="button"></button>
+        <p id="live-rp"></p>
+        <button id="btn-save" type="button"></button>
+        <p id="save-note"></p>
+      </div>
 
       <!-- カスタム種目の追加 -->
       <section class="card-like">
