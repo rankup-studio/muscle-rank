@@ -128,6 +128,8 @@ const INITIAL_EXERCISES = [
   { id: "dips-chest", name: "ディップス（胸）", part: "chest", type: "bodyweight" },
   // 背中
   { id: "deadlift", name: "デッドリフト", part: "back", type: "weight" },
+  { id: "high-row", name: "ハイロウ", part: "back", type: "weight" },
+  { id: "low-row", name: "ローロウ", part: "back", type: "weight" },
   { id: "lat-pulldown", name: "ラットプルダウン", part: "back", type: "weight" },
   { id: "bent-row", name: "ベントオーバーロー", part: "back", type: "weight" },
   { id: "dumbbell-row", name: "ダンベルロー", part: "back", type: "weight" },
@@ -141,6 +143,7 @@ const INITIAL_EXERCISES = [
   { id: "pull-up", name: "懸垂", part: "back", type: "bodyweight" },
   { id: "chin-up", name: "チンアップ（逆手懸垂）", part: "back", type: "bodyweight" },
   // 肩
+  { id: "military-press", name: "ミリタリープレス", part: "shoulder", type: "weight" },
   { id: "shoulder-press", name: "ショルダープレス（バーベル）", part: "shoulder", type: "weight" },
   { id: "dumbbell-shoulder-press", name: "ダンベルショルダープレス", part: "shoulder", type: "weight" },
   { id: "arnold-press", name: "アーノルドプレス", part: "shoulder", type: "weight" },
