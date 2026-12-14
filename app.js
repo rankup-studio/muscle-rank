@@ -473,8 +473,13 @@ function bestBench(records) {
   records
     .filter(function (r) { return r.exerciseId === ROADMAP.exerciseId && r.weight > 0 && r.reps > 0; })
     .forEach(function (r) {
-      const est = estimate1RM(r.weight, r.reps);
-      if (!best || est > best.est) best = { record: r, est: est };
+      const rows = r.setsDetail && r.setsDetail.length ? r.setsDetail : [{ weight: r.weight, reps: r.reps }];
+      rows.forEach(function (s) {
+        const est = estimate1RM(s.weight, s.reps);
+        if (!best || est > best.est) {
+          best = { record: { weight: s.weight, reps: s.reps }, est: est };
+        }
+      });
     });
   return best;
 }
@@ -1240,12 +1245,20 @@ function selectedDateKey() {
 function recalcRecord(r, allRecords) {
   const ex = exerciseById(r.exerciseId) || { id: r.exerciseId, name: r.exerciseName, part: r.part, type: "weight" };
   const rows = r.setsDetail && r.setsDetail.length ? r.setsDetail : [{ weight: r.weight, reps: r.reps }];
-  let rp = 0, vol = 0, pb = false;
-  rows.forEach(function (s) {
-    const res = calcRP(ex, s.weight, s.reps, 1, allRecords.filter(function (x) { return x.id !== r.id; }));
-    rp += res.rp; vol += res.volume; if (res.isPB) pb = true;
+  let rp = 0, vol = 0;
+  rows.forEach(function (s, i) {
+    const w = s.weight > 0 ? s.weight : (ex.type === "bodyweight" ? CONFIG.DEFAULT_BODYWEIGHT_KG : 0);
+    const v = ex.type === "time" ? s.reps : w * s.reps;
+    vol += v;
+    const eff = i >= CONFIG.FULL_SETS ? CONFIG.OVER_SET_EFFICIENCY : 1;
+    rp += (ex.type === "time" ? v * (CONFIG.TIME_RP_PER_60SEC / 60) : v * eff);
   });
-  r.rp = rp; r.volume = vol; r.isPB = pb;
+  const prevVolumes = allRecords
+    .filter(function (x) { return x.id !== r.id && x.exerciseId === r.exerciseId; })
+    .map(function (x) { return x.volume || 0; });
+  const isPB = prevVolumes.length > 0 && vol > Math.max.apply(null, prevVolumes);
+  if (isPB) rp = rp * CONFIG.PB_BONUS;
+  r.rp = Math.round(rp); r.volume = vol; r.isPB = isPB;
   r.sets = rows.length;
   r.weight = Math.max.apply(null, rows.map(function (s) { return s.weight; }));
   r.reps = rows.reduce(function (s, x) { return s + x.reps; }, 0);
