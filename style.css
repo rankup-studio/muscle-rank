@@ -244,3 +244,9 @@ body{padding-bottom:96px}
 .season-cols h3{font-size:13px;opacity:.8;margin:8px 0 4px;text-align:center}
 .season-list{list-style:none;padding:0;margin:0;font-size:13px}
 .season-list li{display:flex;justify-content:space-between;padding:3px 6px;border-bottom:1px solid rgba(255,255,255,.08)}
+
+.extra-set{display:flex;gap:8px;align-items:center;margin:8px 0}
+.extra-set span{font-size:13px;opacity:.8;white-space:nowrap}
+.extra-set input{flex:1;min-width:0}
+.es-remove{background:none;border:1px solid rgba(255,255,255,.3);color:inherit;border-radius:8px;padding:8px 10px;cursor:pointer}
+#btn-add-set{width:100%;padding:12px;margin:6px 0 12px;background:none;border:1px dashed #ffd54f;color:#ffd54f;border-radius:12px;cursor:pointer;font-size:14px}

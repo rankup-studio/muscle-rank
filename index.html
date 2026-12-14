@@ -149,9 +149,8 @@
           <input id="input-reps" type="number" inputmode="numeric" min="0" step="1" placeholder="例：8">
         </label>
 
-        <label>セット数
-          <input id="input-sets" type="number" inputmode="numeric" min="1" step="1" placeholder="例：3">
-        </label>
+        <div id="extra-sets"></div>
+        <button id="btn-add-set" type="button">＋ セットを追加（60kg×3回→60kg×5回 のような記録用）</button>
 
         <!-- 記録中ライブRP：入力した内容で得られるRPをその場で表示（app.js が計算） -->
         <p id="live-rp" class="live-rp">入力すると、獲得できるRPがここに出ます。</p>

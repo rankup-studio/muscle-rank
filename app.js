@@ -687,7 +687,11 @@ function renderHistory() {
     const exName = ex ? ex.name : r.exerciseName;
     const li = document.createElement("li");
     let detail;
-    if (ex && ex.type === "time") {
+    if (r.setsDetail && r.setsDetail.length > 1) {
+      detail = r.setsDetail.map(function (s) {
+        return (ex && ex.type === "time") ? s.reps + "秒" : s.weight + "kg×" + s.reps + "回";
+      }).join(" / ");
+    } else if (ex && ex.type === "time") {
       detail = r.reps + "秒 × " + r.sets + "セット";
     } else {
       detail = r.weight + "kg × " + r.reps + "回 × " + r.sets + "セット";
@@ -773,22 +777,60 @@ function updateExerciseNote() {
   }
 }
 
+
+/* セット行：1行目（重量・回数）＋追加行をまとめて読む */
+function getSetRows() {
+  const rows = [{
+    weight: parseFloat(document.getElementById("input-weight").value) || 0,
+    reps: parseInt(document.getElementById("input-reps").value, 10) || 0
+  }];
+  document.querySelectorAll(".extra-set").forEach(function (row) {
+    rows.push({
+      weight: parseFloat(row.querySelector(".es-weight").value) || 0,
+      reps: parseInt(row.querySelector(".es-reps").value, 10) || 0
+    });
+  });
+  return rows.filter(function (r) { return r.reps > 0; });
+}
+function addSetRow(weight, reps) {
+  const box = document.getElementById("extra-sets");
+  const n = box.children.length + 2;
+  const div = document.createElement("div");
+  div.className = "extra-set";
+  div.innerHTML =
+    "<span>" + n + "セット目</span>" +
+    '<input class="es-weight" type="number" inputmode="decimal" min="0" step="0.5" placeholder="kg">' +
+    '<input class="es-reps" type="number" inputmode="numeric" min="0" step="1" placeholder="回">' +
+    '<button type="button" class="es-remove">✕</button>';
+  if (weight) div.querySelector(".es-weight").value = weight;
+  if (reps) div.querySelector(".es-reps").value = reps;
+  div.querySelector(".es-remove").addEventListener("click", function () {
+    div.remove(); updateLiveRP();
+  });
+  div.querySelectorAll("input").forEach(function (el) {
+    el.addEventListener("input", updateLiveRP);
+  });
+  box.appendChild(div);
+}
+
 /* 記録中ライブRP：入力中の内容で得られるRPをその場で計算して見せる。
    計算は保存時と同じ calcRP を使うので、表示と実際の獲得RPは一致します。 */
 function updateLiveRP() {
   const el = document.getElementById("live-rp");
   const ex = exerciseById(document.getElementById("input-exercise").value);
-  const weight = parseFloat(document.getElementById("input-weight").value) || 0;
-  const reps = parseInt(document.getElementById("input-reps").value, 10) || 0;
-  const sets = parseInt(document.getElementById("input-sets").value, 10) || 0;
-
-  if (!ex || reps <= 0 || sets <= 0 || (ex.type === "weight" && weight <= 0)) {
+  const rows = getSetRows();
+  if (!ex || !rows.length || (ex.type === "weight" && rows.some(function (r) { return r.weight <= 0; }))) {
     el.textContent = "入力すると、獲得できるRPがここに出ます。";
     return;
   }
-  const result = calcRP(ex, weight, reps, sets, loadRecords());
-  el.textContent = "この内容だと +" + result.rp.toLocaleString() + " RP" +
-    (result.isPB ? "（自己ベスト更新ボーナス込み！）" : "") +
+  const records = loadRecords();
+  let rp = 0, isPB = false;
+  rows.forEach(function (r) {
+    const res = calcRP(ex, r.weight, r.reps, 1, records);
+    rp += res.rp; if (res.isPB) isPB = true;
+  });
+  el.textContent = "この内容だと +" + rp.toLocaleString() + " RP" +
+    (isPB ? "（自己ベスト更新ボーナス込み！）" : "") +
     " ― " + partName(ex.part) + " に入ります。";
 }
 
@@ -803,9 +845,13 @@ function copyPrevious() {
     note.textContent = "この種目の前回記録はまだありません。";
     return;
   }
-  document.getElementById("input-weight").value = prev.weight || "";
-  document.getElementById("input-reps").value = prev.reps;
-  document.getElementById("input-sets").value = prev.sets;
+  const prevRows = prev.setsDetail && prev.setsDetail.length
+    ? prev.setsDetail
+    : Array.from({ length: prev.sets || 1 }, function () { return { weight: prev.weight, reps: prev.reps }; });
+  document.getElementById("input-weight").value = prevRows[0].weight || "";
+  document.getElementById("input-reps").value = prevRows[0].reps;
+  document.getElementById("extra-sets").innerHTML = "";
+  prevRows.slice(1).forEach(function (r) { addSetRow(r.weight, r.reps); });
   note.textContent = "前回（" + prev.date + "）の内容を入れました。";
   updateLiveRP();
 }
@@ -815,17 +861,24 @@ function copyPrevious() {
 function saveRecord() {
   const note = document.getElementById("save-note");
   const ex = exerciseById(document.getElementById("input-exercise").value);
-  const weight = parseFloat(document.getElementById("input-weight").value) || 0;
-  const reps = parseInt(document.getElementById("input-reps").value, 10) || 0;
-  const sets = parseInt(document.getElementById("input-sets").value, 10) || 0;
-
+  const rows = getSetRows();
   if (!ex) { note.textContent = "種目を選んでください。"; return; }
-  if (reps <= 0 || sets <= 0) { note.textContent = "回数（秒数）とセット数を入れてください。"; return; }
-  if (ex.type === "weight" && weight <= 0) { note.textContent = "重量系の種目は重量を入れてください。"; return; }
+  if (!rows.length) { note.textContent = "回数（秒数）を入れてください。"; return; }
+  if (ex.type === "weight" && rows.some(function (r) { return r.weight <= 0; })) {
+    note.textContent = "重量系の種目は各セットの重量を入れてください。"; return;
+  }
+  const weight = Math.max.apply(null, rows.map(function (r) { return r.weight; }));
+  const reps = rows.reduce(function (s, r) { return s + r.reps; }, 0);
+  const sets = rows.length;
 
   const records = loadRecords();
   const before = rankForPart(ex.part, records);
-  const result = calcRP(ex, weight, reps, sets, records);
+  let result = { rp: 0, volume: 0, isPB: false };
+  rows.forEach(function (r) {
+    const res = calcRP(ex, r.weight, r.reps, 1, records);
+    result.rp += res.rp; result.volume += res.volume;
+    if (res.isPB) result.isPB = true;
+  });
 
   const now = new Date();
   const dateInput = document.getElementById("input-date").value;
@@ -840,7 +893,7 @@ function saveRecord() {
     exerciseId: ex.id,
     exerciseName: ex.name, // 種目が後で消えても履歴が読めるよう名前も残す
     part: ex.part,
-    weight: weight, reps: reps, sets: sets,
+    weight: weight, reps: reps, sets: sets, setsDetail: rows,
     volume: result.volume, rp: result.rp, isPB: result.isPB,
   });
   saveRecords(records);
@@ -915,7 +968,7 @@ document.getElementById("input-exercise").addEventListener("change", function ()
   updateExerciseNote();
   updateLiveRP();
 });
-["input-weight", "input-reps", "input-sets"].forEach(function (id) {
+["input-weight", "input-reps"].forEach(function (id) {
   document.getElementById(id).addEventListener("input", updateLiveRP);
 });
 document.getElementById("btn-copy-prev").addEventListener("click", copyPrevious);
@@ -1162,6 +1215,14 @@ document.getElementById("btn-share").addEventListener("click", async function ()
 /* ホーム上部の大きな記録ボタン */
 document.getElementById("btn-record-top").addEventListener("click", function () {
   showView("record");
+});
+
+
+document.getElementById("btn-add-set").addEventListener("click", function () {
+  const rows = getSetRows();
+  const last = rows[rows.length - 1] || { weight: "", reps: "" };
+  addSetRow(last.weight, last.reps);
+  updateLiveRP();
 });
 
 renderHistory();
