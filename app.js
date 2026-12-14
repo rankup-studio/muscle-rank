@@ -1175,14 +1175,23 @@ document.getElementById("btn-share").addEventListener("click", async function ()
   ctx.font = "36px sans-serif";
   const totalRP = records.reduce(function (s, r) { return s + r.rp; }, 0);
   ctx.fillText("累計 " + totalRP.toLocaleString() + " RP", W / 2, 200);
-  /* 全身図：ホームの塗り替え済み身体（前面）をそのまま使う */
-  if (currentSide !== "front") { currentSide = "front"; }
-  await drawBody();
+  /* 全身図：塗り替え済み身体を前面・背面並べて使う */
   const bodyCv = document.getElementById("body-canvas");
-  if (bodyCv && bodyCv.width) {
-    const ih = 620, iw = ih * bodyCv.width / bodyCv.height;
-    ctx.drawImage(bodyCv, (W - iw) / 2, 230, iw, ih);
-  }
+  const snap = function () {
+    const c = document.createElement("canvas");
+    c.width = bodyCv.width; c.height = bodyCv.height;
+    c.getContext("2d").drawImage(bodyCv, 0, 0);
+    return c;
+  };
+  const keepSide = currentSide;
+  currentSide = "front"; await drawBody();
+  const frontSnap = snap();
+  currentSide = "back"; await drawBody();
+  const backSnap = snap();
+  currentSide = keepSide; await drawBody();
+  const ih = 620, iw = ih * frontSnap.width / frontSnap.height;
+  ctx.drawImage(frontSnap, W / 2 - iw - 10, 230, iw, ih);
+  ctx.drawImage(backSnap, W / 2 + 10, 230, iw, ih);
   /* 7部位のランク（2列） */
   ctx.font = "bold 44px sans-serif";
   PARTS.forEach(function (part, i) {
