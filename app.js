@@ -1294,9 +1294,26 @@ function renderToday() {
     rows.forEach(function (s, i) {
       html += '<div class="today-set"><span>' + (i + 1) + '</span><b>' +
         ((ex && ex.type === "time") ? s.reps + "秒" : s.weight + "kg × " + s.reps + "回") +
-        '</b><button type="button" class="set-del" data-i="' + i + '">✕</button></div>';
+        '</b><span class="ease-btns">' +
+        ["hard|😖", "normal|🙂", "easy|😆"].map(function (p) {
+          const v = p.split("|");
+          return '<button type="button" class="ease-btn' + (s.ease === v[0] ? " on" : "") +
+            '" data-i="' + i + '" data-ease="' + v[0] + '">' + v[1] + '</button>';
+        }).join("") +
+        '</span><button type="button" class="set-del" data-i="' + i + '">✕</button></div>';
     });
     const last = rows[rows.length - 1];
+    const recentSets = [];
+    records.filter(function (x) { return x.exerciseId === r.exerciseId; })
+      .sort(function (x, y) { return x.id - y.id; })
+      .forEach(function (x) {
+        (x.setsDetail || []).forEach(function (s) { recentSets.push(s); });
+      });
+    const last3 = recentSets.slice(-3);
+    if (last3.length === 3 && last3.every(function (s) { return s.ease === "easy"; }) && last.weight > 0) {
+      html += '<p class="ease-suggest">😆 余裕が3回続いてます。次は ' +
+        (last.weight + 2.5) + 'kg に挑戦してみる目安です（無理のない範囲で）</p>';
+    }
     html += '<div class="today-add">' +
       '<input class="ta-weight" type="number" inputmode="decimal" step="0.5" placeholder="kg" value="' + (last.weight || "") + '">' +
       '<input class="ta-reps" type="number" inputmode="numeric" placeholder="回" value="' + (last.reps || "") + '">' +
@@ -1327,6 +1344,17 @@ function renderToday() {
           saveRecords(all);
         }
         renderToday(); renderHome();
+      });
+    });
+    card.querySelectorAll(".ease-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const all = loadRecords();
+        const rec = all.find(function (x) { return x.id === r.id; });
+        if (!rec.setsDetail) rec.setsDetail = rows.slice();
+        const cur = rec.setsDetail[+btn.dataset.i].ease;
+        rec.setsDetail[+btn.dataset.i].ease = cur === btn.dataset.ease ? null : btn.dataset.ease;
+        saveRecords(all);
+        renderToday();
       });
     });
     list.appendChild(card);
