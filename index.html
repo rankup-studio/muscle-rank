@@ -229,8 +229,19 @@
     </main>
 
     <footer class="app-footer">
-      <p>記録はこの端末の中（localStorage）にだけ保存されます。</p>
+      <p>記録はこの端末の中（localStorage）にだけ保存されます。／ アプリ v19</p>
     </footer>
+  </div>
+
+
+  <!-- 休憩タイマー：セットを記録すると自動で始まります（app.js が表示します） -->
+  <div id="rest-timer" class="rest-timer" role="timer" aria-live="off">
+    <span class="rest-label">⏱ 休憩</span>
+    <span id="rest-count" class="rest-count">1:30</span>
+    <input id="rest-seconds" type="number" inputmode="numeric" min="5" step="5" value="90" aria-label="休憩秒数">
+    <span class="rest-unit">秒</span>
+    <button type="button" id="rest-start" class="rest-btn">開始</button>
+    <button type="button" id="rest-stop" class="rest-btn rest-stop">止める</button>
   </div>
 
   <!-- 読み込み順が大事です：設定（data.js）→ 動き（app.js） -->

@@ -277,3 +277,14 @@ body{padding-bottom:96px}
 .ease-btn{background:none;border:1px solid transparent;border-radius:8px;font-size:17px;padding:3px 5px;cursor:pointer;opacity:.45}
 .ease-btn.on{opacity:1;border-color:#ffd54f;background:rgba(255,213,79,.15)}
 .ease-suggest{color:#ffd54f;font-size:14px;margin:10px 0 0}
+
+/* 休憩タイマー（タブの上に浮かぶバー。右下の＋ボタンとは重ならない幅） */
+.rest-timer{position:fixed;left:12px;right:92px;bottom:104px;z-index:65;display:flex;align-items:center;gap:6px;background:rgba(20,22,32,.96);border:1px solid rgba(255,213,79,.45);border-radius:999px;padding:8px 10px;box-shadow:0 6px 18px rgba(0,0,0,.5)}
+.rest-timer.hidden{display:none}
+.rest-label{font-size:13px;white-space:nowrap}
+.rest-count{font-size:20px;font-weight:700;color:#ffd54f;min-width:52px;text-align:center;font-variant-numeric:tabular-nums}
+.rest-btn{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:inherit;border-radius:999px;padding:6px 8px;font-size:12px;cursor:pointer;white-space:nowrap}
+.rest-btn.on{background:rgba(255,213,79,.2);border-color:#ffd54f}
+.rest-stop{margin-left:auto}
+.rest-timer.done{border-color:#ffd54f}
+.rest-timer.done .rest-count{color:#fff}

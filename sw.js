@@ -11,7 +11,7 @@
 
 "use strict";
 
-var CACHE_NAME = "muscle-rank-v17";
+var CACHE_NAME = "muscle-rank-v19";
 
 /* キャッシュするファイル一覧（このフォルダのアプリ一式） */
 var CACHE_FILES = [
@@ -33,7 +33,11 @@ var CACHE_FILES = [
 self.addEventListener("install", function (event) {
   event.waitUntil(
     caches.open(CACHE_NAME).then(function (cache) {
-      return cache.addAll(CACHE_FILES);
+      /* GitHub Pages は10分間HTTPキャッシュを許すため、古いファイルを
+         掴まないよう cache:"reload" で必ず取り直す */
+      return cache.addAll(CACHE_FILES.map(function (u) {
+        return new Request(u, { cache: "reload" });
+      }));
     }).then(function () {
       return self.skipWaiting();
     })
@@ -63,7 +67,10 @@ self.addEventListener("fetch", function (event) {
   var isCode = /\.(html|js|css|json)(\?|$)/.test(url) || url.endsWith("/");
   if (isCode) {
     event.respondWith(
-      fetch(event.request).then(function (res) {
+      /* cache:"no-cache" で毎回サーバーに新しさを確認する。
+         これがないと、ネット優先でもHTTPキャッシュの古い版が
+         最大10分返ってきて「更新が反映されない」になる */
+      fetch(event.request.url, { cache: "no-cache", credentials: "same-origin" }).then(function (res) {
         var copy = res.clone();
         caches.open(CACHE_NAME).then(function (cache) { cache.put(event.request, copy); });
         return res;

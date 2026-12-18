@@ -1275,8 +1275,12 @@ function recalcRecord(r, allRecords) {
   r.weight = Math.max.apply(null, rows.map(function (s) { return s.weight; }));
   r.reps = rows.reduce(function (s, x) { return s + x.reps; }, 0);
 }
-/* 同じ重量で😆が3セット続いたら、次に挑戦する目安の重量を返す（無ければ null）。
-   重量がばらばらの3回（ウォームアップの刻み等）では提案しない。 */
+/* 同じ重量で、回数を落とさずに😆が3セット続いたら、次に挑戦する目安の
+   重量を返す（無ければ null）。
+   重量がばらばらの3回（ウォームアップの刻み等）では提案しない。
+   回数が落ちている3回（例：60kg×10回→8回→5回で全部😆）でも提案しない。
+   日によって体調が違うので、「同じ重量・回数を落とさない・余裕」が
+   3回そろって初めて、重量を上げる目安にする。 */
 function easeSuggestWeight(records, exerciseId) {
   const sets = [];
   records.filter(function (x) { return x.exerciseId === exerciseId; })
@@ -1287,11 +1291,106 @@ function easeSuggestWeight(records, exerciseId) {
   const last3 = sets.slice(-3);
   if (last3.length === 3 &&
       last3.every(function (s) { return s.ease === "easy" && s.weight === last3[2].weight; }) &&
+      last3[0].reps <= last3[1].reps && last3[1].reps <= last3[2].reps &&
       last3[2].weight > 0) {
     return last3[2].weight + 2.5;
   }
   return null;
 }
+
+/* ================================================================
+   休憩タイマー
+   セットを記録したら自動で開始（既定90秒）。60/90/120秒に切り替え可。
+   終了時刻から逆算するので、画面を切り替えたり少し離れたりしてもずれない。
+   終わったら音（WebAudio）とバイブ（対応端末のみ）で知らせる。
+   ※iPhoneではマナーモードだと音が出ないことがあるため、画面表示も残す。
+   ================================================================ */
+let restTimerId = null;
+let restEndAt = 0;
+let restSeconds = 90;
+let restAudioCtx = null;
+function restBeep() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!restAudioCtx) restAudioCtx = new Ctx();
+    if (restAudioCtx.state === "suspended") restAudioCtx.resume();
+    [0, 0.25, 0.5].forEach(function (delay) {
+      const osc = restAudioCtx.createOscillator();
+      const gain = restAudioCtx.createGain();
+      osc.frequency.value = 880;
+      gain.gain.setValueAtTime(0.15, restAudioCtx.currentTime + delay);
+      gain.gain.exponentialRampToValueAtTime(0.001, restAudioCtx.currentTime + delay + 0.2);
+      osc.connect(gain); gain.connect(restAudioCtx.destination);
+      osc.start(restAudioCtx.currentTime + delay);
+      osc.stop(restAudioCtx.currentTime + delay + 0.22);
+    });
+  } catch (e) { /* 音が出なくても画面表示で知らせる */ }
+  if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+}
+function restRender() {
+  const bar = document.getElementById("rest-timer");
+  const count = document.getElementById("rest-count");
+  const remain = Math.max(0, Math.ceil((restEndAt - Date.now()) / 1000));
+  count.textContent = Math.floor(remain / 60) + ":" + String(remain % 60).padStart(2, "0");
+  if (remain <= 0) {
+    clearInterval(restTimerId); restTimerId = null;
+    bar.classList.add("done");
+    count.textContent = "おわり！";
+    restBeep(); restNotify();
+    setTimeout(function () { bar.classList.add("hidden"); bar.classList.remove("done"); }, 15000);
+  }
+}
+function startRestTimer(seconds) {
+  if (seconds) restSeconds = seconds;
+  const bar = document.getElementById("rest-timer");
+  bar.classList.remove("hidden", "done");
+  bar.querySelectorAll("[data-rest]").forEach(function (b) {
+    b.classList.toggle("on", +b.dataset.rest === restSeconds);
+  });
+  restEndAt = Date.now() + restSeconds * 1000;
+  clearInterval(restTimerId);
+  restRender();
+  restTimerId = setInterval(restRender, 250);
+  /* セット記録のタップ直後なので、ここで音の準備をしておく（iOS対策） */
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx) {
+      if (!restAudioCtx) restAudioCtx = new Ctx();
+      if (restAudioCtx.state === "suspended") restAudioCtx.resume();
+    }
+  } catch (e) { /* 無視 */ }
+}
+function stopRestTimer() {
+  clearInterval(restTimerId); restTimerId = null;
+  document.getElementById("rest-timer").classList.add("hidden");
+}
+document.querySelectorAll("#rest-timer [data-rest]").forEach(function (b) {
+  b.addEventListener("click", function () { startRestTimer(+b.dataset.rest); });
+});
+document.getElementById("rest-stop").addEventListener("click", stopRestTimer);
+/* 今日の記録の時だけタイマーを始める（過去日の入力では始めない） */
+/* タイマーは手動開始。開始ボタンで通知許可も求める */
+document.getElementById("rest-start").addEventListener("click", function () {
+  const sec = parseInt(document.getElementById("rest-seconds").value, 10);
+  if (sec > 0) restSeconds = sec;
+  if ("Notification" in window && Notification.permission === "default") {
+    Notification.requestPermission();
+  }
+  startRestTimer();
+});
+function restNotify() {
+  if ("Notification" in window && Notification.permission === "granted") {
+    if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+      navigator.serviceWorker.ready.then(function (reg) {
+        reg.showNotification("筋肉ランク", { body: "休憩おわり！次のセットへ" });
+      }).catch(function () {});
+    } else {
+      new Notification("筋肉ランク", { body: "休憩おわり！次のセットへ" });
+    }
+  }
+}
+
 function renderToday() {
   const key = selectedDateKey();
   const records = loadRecords();
@@ -1324,7 +1423,7 @@ function renderToday() {
     const last = rows[rows.length - 1];
     const suggestW = easeSuggestWeight(records, r.exerciseId);
     if (suggestW) {
-      html += '<p class="ease-suggest">😆 同じ重量で余裕が3回続いてます。次は ' +
+      html += '<p class="ease-suggest">😆 同じ重量で回数を落とさず余裕が3回続いてます。次は ' +
         suggestW + 'kg に挑戦してみる目安です（無理のない範囲で）</p>';
     }
     html += '<div class="today-add">' +
@@ -1343,6 +1442,7 @@ function renderToday() {
       recalcRecord(rec, all);
       saveRecords(all);
       renderToday(); renderHome();
+      
     });
     card.querySelectorAll(".set-del").forEach(function (btn) {
       btn.addEventListener("click", function () {
@@ -1386,7 +1486,7 @@ function renderToday() {
     const draftSuggestW = easeSuggestWeight(records, exId);
     card.innerHTML = '<div class="today-head"><span>' + ex.name + '</span><span class="muted">未記録</span></div>' +
       (draftSuggestW
-        ? '<p class="ease-suggest">😆 同じ重量で余裕が3回続いてます。次は ' +
+        ? '<p class="ease-suggest">😆 同じ重量で回数を落とさず余裕が3回続いてます。次は ' +
           draftSuggestW + 'kg に挑戦してみる目安です（無理のない範囲で）</p>'
         : "") +
       '<div class="today-add">' +
@@ -1409,6 +1509,7 @@ function renderToday() {
       const di = draftExercises.indexOf(exId);
       if (di >= 0) draftExercises.splice(di, 1);
       renderToday(); renderHome();
+      
     });
     list.appendChild(card);
   });
