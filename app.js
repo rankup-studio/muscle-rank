@@ -692,9 +692,11 @@ function renderHistory() {
     const exName = ex ? ex.name : r.exerciseName;
     const li = document.createElement("li");
     let detail;
-    if (r.setsDetail && r.setsDetail.length > 1) {
+    if (r.setsDetail && r.setsDetail.length >= 1) {
+      const easeMark = { hard: " 😖", normal: " 🙂", easy: " 😆" };
       detail = r.setsDetail.map(function (s) {
-        return (ex && ex.type === "time") ? s.reps + "秒" : s.weight + "kg×" + s.reps + "回";
+        return ((ex && ex.type === "time") ? s.reps + "秒" : s.weight + "kg×" + s.reps + "回") +
+          (easeMark[s.ease] || "");
       }).join(" / ");
     } else if (ex && ex.type === "time") {
       detail = r.reps + "秒 × " + r.sets + "セット";
@@ -1273,6 +1275,23 @@ function recalcRecord(r, allRecords) {
   r.weight = Math.max.apply(null, rows.map(function (s) { return s.weight; }));
   r.reps = rows.reduce(function (s, x) { return s + x.reps; }, 0);
 }
+/* 同じ重量で😆が3セット続いたら、次に挑戦する目安の重量を返す（無ければ null）。
+   重量がばらばらの3回（ウォームアップの刻み等）では提案しない。 */
+function easeSuggestWeight(records, exerciseId) {
+  const sets = [];
+  records.filter(function (x) { return x.exerciseId === exerciseId; })
+    .sort(function (x, y) { return x.id - y.id; })
+    .forEach(function (x) {
+      (x.setsDetail || []).forEach(function (s) { sets.push(s); });
+    });
+  const last3 = sets.slice(-3);
+  if (last3.length === 3 &&
+      last3.every(function (s) { return s.ease === "easy" && s.weight === last3[2].weight; }) &&
+      last3[2].weight > 0) {
+    return last3[2].weight + 2.5;
+  }
+  return null;
+}
 function renderToday() {
   const key = selectedDateKey();
   const records = loadRecords();
@@ -1303,16 +1322,10 @@ function renderToday() {
         '</span><button type="button" class="set-del" data-i="' + i + '">✕</button></div>';
     });
     const last = rows[rows.length - 1];
-    const recentSets = [];
-    records.filter(function (x) { return x.exerciseId === r.exerciseId; })
-      .sort(function (x, y) { return x.id - y.id; })
-      .forEach(function (x) {
-        (x.setsDetail || []).forEach(function (s) { recentSets.push(s); });
-      });
-    const last3 = recentSets.slice(-3);
-    if (last3.length === 3 && last3.every(function (s) { return s.ease === "easy"; }) && last.weight > 0) {
-      html += '<p class="ease-suggest">😆 余裕が3回続いてます。次は ' +
-        (last.weight + 2.5) + 'kg に挑戦してみる目安です（無理のない範囲で）</p>';
+    const suggestW = easeSuggestWeight(records, r.exerciseId);
+    if (suggestW) {
+      html += '<p class="ease-suggest">😆 同じ重量で余裕が3回続いてます。次は ' +
+        suggestW + 'kg に挑戦してみる目安です（無理のない範囲で）</p>';
     }
     html += '<div class="today-add">' +
       '<input class="ta-weight" type="number" inputmode="decimal" step="0.5" placeholder="kg" value="' + (last.weight || "") + '">' +
@@ -1370,7 +1383,12 @@ function renderToday() {
       : { weight: prev ? prev.weight : "", reps: prev ? prev.reps : "" };
     const card = document.createElement("div");
     card.className = "today-card draft";
+    const draftSuggestW = easeSuggestWeight(records, exId);
     card.innerHTML = '<div class="today-head"><span>' + ex.name + '</span><span class="muted">未記録</span></div>' +
+      (draftSuggestW
+        ? '<p class="ease-suggest">😆 同じ重量で余裕が3回続いてます。次は ' +
+          draftSuggestW + 'kg に挑戦してみる目安です（無理のない範囲で）</p>'
+        : "") +
       '<div class="today-add">' +
       '<input class="ta-weight" type="number" inputmode="decimal" step="0.5" placeholder="kg" value="' + (prevLast.weight || "") + '">' +
       '<input class="ta-reps" type="number" inputmode="numeric" placeholder="回" value="' + (prevLast.reps || "") + '">' +
